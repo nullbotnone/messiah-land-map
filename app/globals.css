@@ -388,3 +388,41 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold-bright); o
   .map-stage, .city-map { flex: 1; min-height: 420px; height: auto; }
   .city-viewer, .city-sidebar { height: auto; min-height: 0; }
 }
+
+/* Keep the relief legible under the atlas controls and labels. */
+.city-viewer::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, #0816199c, transparent 19%, transparent 76%, #081619df),
+              radial-gradient(ellipse at top left, #081619ab, transparent 38%);
+}
+.city-heading, .city-terrain-key, .city-gesture, .city-labels { z-index: 2; }
+.city-heading p, .city-gesture, .city-terrain-key span { color: #dad9c9; text-shadow: 0 1px 3px #051216; }
+.city-terrain-key b { color: #f1d79f; }
+.city-label { font-size: 11px; padding: 5px 9px; background: #0c211fea; border: 1px solid #e2c88e60; }
+.city-label:not(.city-landform-label)::after {
+  content: ''; position: absolute; height: 25px; width: 1px; left: 50%; top: 100%;
+  background: #fff4ca; box-shadow: 0 1px 3px #0a1618; pointer-events: none;
+}
+.city-label:not(.city-landform-label)::before {
+  content: ''; position: absolute; left: calc(50% - 3px); top: calc(100% + 23px);
+  border-radius: 50%; width: 7px; height: 7px; background: #f5da96; box-shadow: 0 0 0 2px #192421a6; pointer-events: none;
+}
+.city-label:hover, .city-label.active { background: #132926; color: #ffe19f; border-color: #cca959; }
+.city-site-list button { font-size: 11px; color: #c0c8bd; }
+.city-site-list button:hover { background: #d8b67412; }
+.city-detail > span, .city-source-links a { font-size: 11px; }
+.city-detail p { font-size: 13px; line-height: 1.7; color: #c0c8bd; }
+.city-layers { padding: 12px 0; }
+@media (min-width: 901px) {
+  .city-site-list { margin-bottom: 0; max-height: 29svh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #776845 #192524; }
+
+  .city-layers { gap: 4px; }
+  .city-layers button { padding: 7px 5px; }
+}
+
+.city-site-caption, .city-close .city-overview-caption { display: none; }
+.city-close .city-site-caption { display: block; max-width: min(65vw, 310px); color: #ffe2a0; }
+@media (max-width: 900px) {
+  .city-site-list { max-height: 32svh; overflow-y: auto; margin-bottom: 0; }
+  .city-label { font-size: 10px; padding: 5px 7px; }
+}

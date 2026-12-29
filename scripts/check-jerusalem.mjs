@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import * as THREE from 'three';
 registerHooks({ resolve: (spec, ctx, next) => next(spec.startsWith('.') && !/\.[a-z]+$/.test(spec) ? `${spec}.ts` : spec, ctx) });
-const { jerusalemSites, SOURCES, cityGround, platformToWorld, PLATFORM, FIRST_WALL, SECOND_WALL, PILGRIM_ROAD, JERUSALEM_BOUNDS, insidePolygon } = await import('../app/jerusalem-data.ts');
+const { jerusalemSites, SOURCES, cityGround, platformToWorld, PLATFORM, GATES, FIRST_WALL, SECOND_WALL, PILGRIM_ROAD, JERUSALEM_BOUNDS, insidePolygon } = await import('../app/jerusalem-data.ts');
 const { buildJerusalemScene, disposeJerusalem } = await import('../app/jerusalem-scene.ts');
 
 const ids = new Set();
@@ -77,6 +77,75 @@ for (const id of ['temple', 'royal-stoa', 'robinson', 'wilson', 'antonia', 'pala
 // across its own colonnade, or a bridge deck measured from the wrong end, shows
 // up here as a long block on the map long before anyone can name it.
 city.root.updateMatrixWorld(true);
+// Coincident faces can alternate as the camera moves. Compare same-facing
+// rectangles in world space, including rotated and instanced masonry. Opposite
+// normals are allowed (e.g. two treads touching along their shared edge).
+function checkFaces(root) {
+  const planes = new Map(), shafts = new Set();
+  const matrix = new THREE.Matrix4(), delta = new THREE.Vector3();
+  const tolerance = 0.0002; // metres, above Float32 rounding at city scale
+  root.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const box = mesh.geometry.type === 'BoxGeometry';
+    if (!box && mesh.geometry.type !== 'CylinderGeometry') return;
+    for (let index = 0; index < (mesh.isInstancedMesh ? mesh.count : 1); index++) {
+      if (mesh.isInstancedMesh) {
+        mesh.getMatrixAt(index, matrix);
+        matrix.premultiply(mesh.matrixWorld);
+      } else matrix.copy(mesh.matrixWorld);
+      if (!box) {
+        const key = matrix.elements.map(n => Math.round(n / tolerance)).join();
+        assert.ok(!shafts.has(key), 'duplicate column at ' + matrix.elements.slice(12, 15));
+        shafts.add(key);
+        continue;
+      }
+      const centre = new THREE.Vector3().setFromMatrixPosition(matrix);
+      const axes = [0, 1, 2].map(i => new THREE.Vector3().setFromMatrixColumn(matrix, i).multiplyScalar(0.5));
+      for (let i = 0; i < 3; i++) for (const sign of [-1, 1]) {
+        const p = centre.clone().addScaledVector(axes[i], sign);
+        const normal = axes[i].clone().normalize().multiplyScalar(sign);
+        const key = normal.toArray().map(n => Math.round(n * 1e6)).join();
+        if (!planes.has(key)) planes.set(key, []);
+        planes.get(key).push({ p, distance: normal.dot(p), u: axes[(i + 1) % 3], v: axes[(i + 2) % 3] });
+      }
+    }
+  });
+  for (const faces of planes.values()) {
+    faces.sort((a, b) => a.distance - b.distance);
+    for (let i = 0; i < faces.length; i++) {
+      const a = faces[i];
+      for (let j = i + 1; j < faces.length; j++) {
+        const b = faces[j];
+        if (b.distance - a.distance > tolerance) break;
+        delta.subVectors(a.p, b.p);
+        // Separating axis test on both pairs of in-plane edge directions.
+        const axes = [a.u, a.v, b.u, b.v];
+        const separate = axes.some(axis => {
+          const reach = axes.reduce((sum, edge) => sum + Math.abs(edge.dot(axis)), 0);
+          return Math.abs(delta.dot(axis)) >= reach - tolerance * axis.length();
+        });
+        assert.ok(separate, 'overlapping box faces at ' + a.p.toArray() + ' and ' + b.p.toArray());
+      }
+    }
+  }
+}
+checkFaces(city.root);
+
+// Probe both sides of the mitre across the road. Each sample must see
+// exactly one paving surface, including at the turn south of Robinson’s Arch.
+for (let i = 1; i < PILGRIM_ROAD.length - 1; i++) {
+  const point = new THREE.Vector2(...PILGRIM_ROAD[i]);
+  const before = point.clone().sub(new THREE.Vector2(...PILGRIM_ROAD[i - 1])).normalize();
+  const after = new THREE.Vector2(...PILGRIM_ROAD[i + 1]).sub(point).normalize();
+  const along = before.add(after).normalize();
+  const across = new THREE.Vector2(-along.y, along.x);
+  for (const offset of [-3.9, -2, 0, 2, 3.9]) for (const side of [-0.02, 0.02]) {
+    const p = point.clone().addScaledVector(across, offset).addScaledVector(along, side);
+    const ray = new THREE.Raycaster(new THREE.Vector3(p.x, 250, p.y), new THREE.Vector3(0, -1, 0));
+    const hits = ray.intersectObject(city.roads, true);
+    assert.equal(hits.length, 1, `street joint ${i} at offset ${offset} m has ${hits.length} surfaces`);
+  }
+}
 // Test the geometry, not a metadata flag: a ray must pass under each vault,
 // and hit masonry above its intrados. This catches sealed and inverted arches.
 city.landmarks.traverse((obj) => {
@@ -103,7 +172,7 @@ for (const id of ['robinson', 'wilson']) {
   for (const x of [-4, 0, 4]) {
     const origin = arch.localToWorld(new THREE.Vector3(x, 2, -12));
     const direction = new THREE.Vector3(0, 0, 1).transformDirection(arch.matrixWorld);
-    const hits = new THREE.Raycaster(origin, direction, 0, 24).intersectObjects([city.landmarks, city.roads], true);
+    const hits = new THREE.Raycaster(origin, direction, 0, 24).intersectObjects([city.landmarks, city.roads, city.walls, city.housing], true);
     assert.equal(hits.length, 0, `${id}: street obstructed by ${hits[0]?.object.name || hits[0]?.object.type}`);
   }
 }
@@ -116,7 +185,14 @@ const namedBounds = (name) => {
   obj.traverse((mesh) => {
     if (!mesh.isMesh) return;
     mesh.geometry.computeBoundingBox();
-    result.union(mesh.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld)));
+    const transform = new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld);
+    if (mesh.isInstancedMesh) {
+      const local = new THREE.Matrix4();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, local);
+        result.union(mesh.geometry.boundingBox.clone().applyMatrix4(transform.clone().multiply(local)));
+      }
+    } else result.union(mesh.geometry.boundingBox.clone().applyMatrix4(transform));
   });
   return result;
 };
@@ -125,8 +201,48 @@ assert.ok(namedBounds('altar-ramp').max.z < 30.5 - 5, 'altar ramp runs into the 
 for (const name of ['double', 'triple']) {
   const steps = namedBounds(`${name}-gate-steps`), landing = namedBounds(`${name}-gate-landing`);
   assert.ok(Math.abs(steps.max.y - landing.max.y) < 0.01, `${name}: stair does not reach its landing`);
-  assert.ok(steps.min.z <= landing.max.z && steps.min.z >= landing.min.z, `${name}: gap before gate landing`);
+  assert.ok(Math.abs(steps.min.z - landing.max.z) < 0.0001, `${name}: stair must meet landing without a gap or overlap`);
 }
+// Measured and literary dimensions of the new reconstruction. Compare the
+// parts' actual world geometry, including the instanced blocks and parapets.
+const geometryBounds = name => new THREE.Box3().setFromObject(city.root.getObjectByName(name));
+for (const [name, width, height] of [['hippicus', 12.5, 40], ['phasael', 20, 45], ['mariamne', 10, 25]]) {
+  const size = geometryBounds(name).getSize(new THREE.Vector3());
+  assert.ok(Math.abs(size.y - height) < 0.01, name + ' has the wrong height');
+  assert.ok(Math.abs(size.x - width) < 1, name + ' footprint including cornice');
+}
+const fort = city.landmarks.getObjectsByProperty('name', 'antonia-tower');
+assert.deepEqual(fort.map(t => Math.round(new THREE.Box3().setFromObject(t).getSize(new THREE.Vector3()).y)), [25, 25, 25, 35]);
+for (const gate of GATES) {
+  const group = city.walls.getObjectByName('gate-' + gate.id);
+  const origin = group.localToWorld(new THREE.Vector3(0, 3, -8));
+  const direction = new THREE.Vector3(0, 0, 1).transformDirection(group.matrixWorld);
+  const hits = new THREE.Raycaster(origin, direction, 0, 16).intersectObject(city.walls, true);
+  assert.equal(hits.length, 0, gate.id + ' is blocked');
+}
+const podium = city.roads.children.find(obj => obj.userData.siteId === 'podium');
+assert.ok(podium);
+const slab = namedBounds('podium-slab-0').getSize(new THREE.Vector3());
+assert.ok(slab.distanceTo(new THREE.Vector3(0.9, 0.25, 1.35)) < 0.001);
+assert.ok(Math.abs(namedBounds('podium-slab-3').min.x - 2.13) < 0.01);
+const sightline = (group, x, z) => {
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, 300, z), new THREE.Vector3(0, -1, 0));
+  return ray.intersectObject(group, true)[0]?.point.y;
+};
+const landmark = id => city.landmarks.children.find(obj => obj.userData.siteId === id);
+assert.ok(sightline(landmark('upper'), -290, 292) < 157, 'roof seals the mansion courtyard');
+assert.ok(sightline(landmark('upper'), -281, 290) < 152, 'mansion bath hidden');
+for (const [dx, dz] of [[1, 0], [-1, 0], [0, -1]]) {
+  let previous = Infinity;
+  for (let i = 0; i < 94; i++) {
+    const r = (dx ? 30 : 27) - (i + 0.5) / 10;
+    const y = sightline(landmark('siloam'), -26 + dx * r, 843 + dz * r);
+    assert.ok(y >= 42.44 && y <= previous + 0.01, 'broken flight at Siloam');
+    previous = y;
+  }
+  assert.ok(previous < 42.46, 'Siloam flight fails to reach water');
+}
+
 const footprints = { palace: 340, 'royal-stoa': 300, temple: 250, wilson: 210, antonia: 180, gethsemane: 160, hinnom: 220, bezetha: 260, bethesda: 130, 'kidron-tombs': 100, golgotha: 100, siloam: 90, upper: 60, robinson: 60, gihon: 40 };
 const spans = new Map();
 const centres = new Map();
@@ -173,6 +289,9 @@ city.root.traverse((obj) => {
   const positions = obj.geometry.getAttribute('position');
   for (const value of positions.array) assert.ok(Number.isFinite(value), 'invalid mesh vertex');
   vertices += positions.count;
+  if (obj.isInstancedMesh) {
+    for (const value of obj.instanceMatrix.array) assert.ok(Number.isFinite(value), 'invalid instance transform');
+  }
   for (const value of [...obj.position, ...obj.scale]) assert.ok(Number.isFinite(value), 'invalid mesh transform');
 });
 disposeJerusalem(city.root);

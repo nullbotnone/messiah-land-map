@@ -310,6 +310,13 @@ function Compass({ rotation, onReset }: { rotation: number; onReset: () => void 
 
 export default function Home() {
   const [mapMode, setMapMode] = useState<'israel' | 'jerusalem'>('israel');
+  // A direct city link must also work on the static build. Read it after
+  // hydration so the initial page still matches the server-rendered atlas.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('view') !== 'jerusalem') return;
+    const request = requestAnimationFrame(() => setMapMode('jerusalem'));
+    return () => cancelAnimationFrame(request);
+  }, []);
   const [activeId, setActiveId] = useState('jerusalem');
   const [filter, setFilter] = useState<ThemeFilter>('全部');
   const [view, setView] = useState<View>(DEFAULT_VIEW);

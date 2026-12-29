@@ -63,10 +63,13 @@ exists for them — but the place coordinates underneath are measured.
 ### Jerusalem city view (c. AD 30)
 
 The map scale switch and Jerusalem's place panel open a separate, lazy-loaded
-Three.js city model. Returning preserves the regional map's selection, camera
+Three.js city model. Append `?view=jerusalem` to open it directly.
+Returning preserves the regional map's selection, camera
 and filters. Drag to orbit, right-drag to pan, scroll to zoom; two fingers pan
 and zoom. Arrow keys orbit, `+` / `-` zoom and `0` restores the city view.
-The site list also works with a keyboard and remains available without WebGL.
+Select a map label or one of the 19 guide entries to frame the site. Use the
+half-circle control to toggle shadows. The site list also works with a keyboard
+and remains available without WebGL.
 
 The model covers the Temple Mount — retaining walls, double porticoes,
 Solomon's Portico, the Royal Stoa, the Huldah gates and their monumental stair,
@@ -74,8 +77,8 @@ Robinson's Arch over the Tyropoeon street, Wilson's Arch and the Xystus, the
 inner courts and their six chambers, the altar with its ramp and the place of
 slaughtering, and the sanctuary with its cells, its stepped approach and its
 golden vine — the Antonia on its rock, Herod's western
-palace and the three towers, the palatial mansion of the Upper City, Bethesda's
-twin pools under five porticoes, Siloam and the stepped street, the Gihon
+palace and the three towers, the cutaway courtyard mansion of the Upper City, Bethesda's
+twin pools under five porticoes, Siloam and the stepped street with its podium and drain cover, the Gihon
 spring, the Kidron valley tombs, the Golgotha candidate in its quarry, the
 first and second walls with their gates, Bezetha, Akeldama, the residential
 hills, the three valleys and the Mount of Olives.
@@ -83,16 +86,16 @@ hills, the three valleys and the Mount of Olives.
 This is an **educational reconstruction**, not a surveyed ancient city.
 Coordinates are local metres (east +x, south +z) from the traditional sanctuary
 site at 31.778°N, 35.2354°E, and `y` is metres above sea level minus 600, so
-every height in the model can be checked against a published elevation. Sites
-are placed from the modern coordinates of the places themselves, so the
-distances and bearings between them are real.
+the horizontal and vertical scales agree. Site anchors combine extant remains,
+historical texts and later traditions. Distances are approximate.
 
 Terrain is SRTM 30 m sampled on a 50 m grid (`npm run build:dem:city`, written
 into `app/jerusalem-data.ts` the same way the regional DEM is written into
 `app/geo.ts`). Because two thousand years of debris have raised the valley
 floors — the Herodian street beside the western wall lies some 15 m under
-today's plaza — the Kidron, central and Hinnom valleys are cut back down to
-their ancient floors. One vertical unit equals one horizontal metre; there is
+today's plaza — the Kidron, central and Hinnom valleys are lowered to estimated
+ancient levels. The street gradient, pool banks, water levels and building
+terraces are locally reconstructed. One vertical unit equals one horizontal metre; there is
 no vertical exaggeration.
 
 The esplanade follows the surviving retaining walls: 280 m on the south, 315 on
@@ -106,13 +109,35 @@ The first wall's full course and height are approximate; the second wall's
 inferred course is drawn with gaps, and it is that course which puts the
 Golgotha candidate outside the city. Agrippa I's later third wall is omitted.
 The Israel Museum's model represents **AD 66**, so it is used as an architectural
-reference rather than copied as the city of Jesus's ministry. Coins under the
-stepped street date its completion to Pilate's governorship, AD 26–36.
+reference. Coins dated AD 30–31 beneath a section of the stepped street
+give an earliest possible date for that paving. The continuous completed
+street is one reconstruction and may postdate the target year.
 
 Sources and per-site uncertainty are visible in the city guide:
 
-- [Josephus, Jewish War V.4–5](https://avande1.sites.luc.edu/jerusalem/sources/wars5.htm)
-  — hills, walls, palace, sanctuary, Antonia and the Xystus.
+- [Josephus, Jewish War V.4–5](https://greekdoc.com/DOCUMENTS/josephus/war-5.html)
+  — palace towers and gardens (§§163–181), gold facing (§§222–224)
+  and the Antonia (§§238–243). At 0.50 m per cubit, the western towers
+  rise 40, 45 and 25 m. Mariamne follows Whiston’s 50 cubits in §171.
+  Another reading gives 55 cubits.
+- [Peleg-Barkat, Herod’s Western Palace in Jerusalem (2019)](https://doi.org/10.4467/20800909EL.19.003.11206)
+  — the podium is partially attested. The 300 m enclosure, tower positions,
+  two garden courts and internal arrangement illustrate one possible plan.
+- [Excavations of the Upper City](https://www.gov.il/en/pages/jerusalem-the-upper-city-during-the-second-temple-period)
+  — the model uses a 25 × 24 m rectangle to illustrate the mansion’s roughly
+  600 m² area, western reception wing, open courtyard and lower service rooms.
+  Adjacent house plots and the citywide count are procedural.
+- [IAA street excavation, L1000–1001 (2016)](https://hadashot.iaa.org.il/report_detail_eng.aspx?id=25046&mag_id=124)
+  and [Szanton, The Stepped Podium (2026)](https://publications.iaa.org.il/atiqot/vol120/iss1/7/)
+  — the 8.1 m width applies to the exposed section. The model extends it
+  along the street. The podium rises from the east curb about 220 m north
+  of the pool. Its use is debated.
+- [Szanton, Siloam and Solomon’s pools (2023)](https://publications.iaa.org.il/atiqot/vol113/iss1/3/)
+  — competing identifications of the stepped pool. The outline and extent
+  of the exposed flights are illustrative.
+- [Zissu and Abadi, Kidron monuments (2024)](https://cercetari-arheologice.ro/wp-content/uploads/2024/11/ca31_2_05_Zissu.pdf#page=22)
+  — west-facing Benei Hezir portico, adjacent pyramid monument and the
+  curved roof of Absalom’s Pillar. Their chronological overlap is uncertain.
 - [Mishnah Middot 2–5](https://www.sefaria.org/Mishnah_Middot.2.1)
   — the courts, the altar and the sanctuary in cubits.
 - [Israel Museum, Second Temple model](https://www.imj.org.il/en/wings/shrine-book/model-jerusalem-second-temple-period)
@@ -144,6 +169,9 @@ elevations within 15 m and the retaining walls their published lengths within
 which is how a beam laid across its own colonnade shows up before anyone sees
 it; and that the wall/site relationships the reconstruction rests on hold —
 Golgotha outside both walls, Siloam and the palace inside the first.
+Additional geometry tests cover the three palace towers, Antonia’s towers,
+city gates, street clearance under the arches, podium slab dimensions,
+the open mansion court and continuous descending steps at Siloam.
 
 The map follows Google Earth, so the gestures transfer without being learned:
 

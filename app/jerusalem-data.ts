@@ -3,11 +3,10 @@
  * 740 m ASL is y = 140 here, and every height in this model can be checked
  * against a published elevation.
  *
- * Positions come from the modern coordinates of the places themselves, so the
- * distances and bearings between sites are real. The buildings on top of them
- * are educational reconstructions, not a surveyed ancient plan.
+ * Locations mix identifiable remains, approximate alignments and traditions.
+ * Modern elevation data is adjusted locally for the reconstructed terrain.
  *
- * A Herodian royal cubit is taken as 0.50 m throughout; the literary
+ * The model assumes one cubit is 0.50 m throughout; the literary
  * dimensions (Josephus, Mishnah Middot) are converted at that rate. */
 export const JERUSALEM_ORIGIN = { lat: 31.778, lon: 35.2354 };
 export const JERUSALEM_BOUNDS = { west: -1250, east: 1500, north: -1050, south: 1500 };
@@ -24,7 +23,7 @@ export const PLATFORM = {
 };
 
 export const SOURCES = {
-  josephus: { title: 'Josephus · Jewish War V.4–5', url: 'https://avande1.sites.luc.edu/jerusalem/sources/wars5.htm' },
+  josephus: { title: 'Josephus · Jewish War V.4–5', url: 'https://greekdoc.com/DOCUMENTS/josephus/war-5.html' },
   josephusAntiquities: { title: 'Josephus · Antiquities XV.11.5', url: 'https://biblical.ie/page.php?fl=josephus%2FAntiquities%2FAJGk15' },
   museum: { title: 'Israel Museum · Second Temple model (AD 66)', url: 'https://www.imj.org.il/en/wings/shrine-book/model-jerusalem-second-temple-period' },
   temple: { title: 'Ritmeyer · Reconstructing Herod’s Temple Mount (1989)', url: 'https://cojs.org/kathleen-ritmeyer-and-leen-ritmeyer-reconstructing-herods-temple-mount-in-jerusalem-biblical-archaeology-review-15-6-1989/' },
@@ -42,8 +41,12 @@ export const SOURCES = {
   golgotha: { title: 'Biblical Archaeology Society · Where is Golgotha?', url: 'https://www.biblicalarchaeology.org/daily/biblical-sites-places/jerusalem/where-is-golgotha-where-jesus-was-crucified/' },
   gethsemane: { title: 'Encyclopedia of the Bible · Gethsemane', url: 'https://www.biblegateway.com/resources/encyclopedia-of-the-bible/Gethsemane' },
   bethesda: { title: 'J. Vardaman · The Pool of Bethesda (1963)', url: 'https://translation.bible/wp-content/uploads/2024/06/vardaman-1963-the-pool-of-bethesda.pdf' },
-  palace: { title: 'Herod’s Palace, Jerusalem · Wikipedia', url: 'https://en.wikipedia.org/wiki/Herod%27s_Palace_(Jerusalem)' },
-  tombs: { title: 'Tomb of Absalom · Wikipedia', url: 'https://en.wikipedia.org/wiki/Tomb_of_Absalom' },
+  palace: { title: 'O. Peleg-Barkat · Herod’s Western Palace (2019)', url: 'https://doi.org/10.4467/20800909EL.19.003.11206' },
+  upper: { title: 'Jerusalem · The Upper City during the Second Temple period', url: 'https://www.gov.il/en/pages/jerusalem-the-upper-city-during-the-second-temple-period' },
+  street: { title: 'IAA · Stepped street and podium, L1000–1001 (2016)', url: 'https://hadashot.iaa.org.il/report_detail_eng.aspx?id=25046&mag_id=124' },
+  podium: { title: 'N. Szanton · The Stepped Podium, ‘Atiqot 120', url: 'https://publications.iaa.org.il/atiqot/vol120/iss1/7/' },
+  pools: { title: 'N. Szanton · Siloam and Solomon’s pools (2023)', url: 'https://publications.iaa.org.il/atiqot/vol113/iss1/3/' },
+  tombs: { title: 'Zissu & Abadi · Kidron Valley monuments (2024)', url: 'https://cercetari-arheologice.ro/wp-content/uploads/2024/11/ca31_2_05_Zissu.pdf#page=22' },
 };
 export type SourceKey = keyof typeof SOURCES;
 export type Point = readonly [number, number] | number[];
@@ -55,8 +58,8 @@ export type JerusalemSite = {
 
 export const jerusalemSites: JerusalemSite[] = [
   { id: 'temple', name: '圣殿与内院', en: 'Sanctuary and inner courts', x: 0, z: 0, onPlatform: true,
-    description: '圣殿朝东，门廊宽、高各 100 肘，后部宽 70 肘；本图以一肘约 0.50 米换算。内院 187 × 135 肘，妇女院 135 肘见方，四角各有 40 肘的露天院落。十五级半圆阶梯通往尼迦挪门；祭司院依《中门》2:6 的一种记载高出以色列院 2.5 肘。祭坛与门廊之间保留 22 肘，十二级台阶通往开放的门廊。祭坛南侧是连续坡道，不是阶梯。殿侧三层厢房、院墙与房间的细部为示意。梭雷格位于赫勒外缘，高度采用《中门》所记十掌；约瑟夫斯另记三肘，两种记载并不一致。',
-    enDescription: 'The east-facing sanctuary has a porch 100 cubits wide and high and a narrower 70-cubit body; this model assumes a cubit of 0.50 m. The inner court measures 187 × 135 cubits; the 135-cubit-square Court of the Women has four open 40-cubit corner chambers. Fifteen semicircular steps lead to the Nicanor Gate. The priestly court is raised 2.5 cubits following one account in Middot 2:6. Twelve porch steps fit within the 22-cubit interval before the altar. A continuous ramp, not steps, approaches the altar from the south. Three storeys of side chambers and the court buildings are schematic. The soreg outside the chel follows Middot’s ten-handbreadth height; Josephus gives three cubits instead.',
+    description: '圣殿朝东，正面的金饰参考约瑟夫斯的描述。门廊宽、高各 100 肘，后部宽 70 肘；本图以一肘约 0.50 米换算。内院 187 × 135 肘，妇女院 135 肘见方，四角各有 40 肘的露天院落。十五级半圆阶梯通往尼迦挪门；祭司院依《中门》2:6 的一种记载高出以色列院 2.5 肘。祭坛与门廊之间保留 22 肘，十二级台阶通往开放的门廊。祭坛南侧是连续坡道，不是阶梯。殿侧三层厢房、院墙与房间的细部为示意。梭雷格位于赫勒外缘，高度采用《中门》所记十掌；约瑟夫斯另记三肘，两种记载并不一致。',
+    enDescription: 'The gold facing follows Josephus. The east-facing sanctuary has a porch 100 cubits wide and high and a narrower 70-cubit body; this model assumes a cubit of 0.50 m. The inner court measures 187 × 135 cubits; the 135-cubit-square Court of the Women has four open 40-cubit corner chambers. Fifteen semicircular steps lead to the Nicanor Gate. The priestly court is raised 2.5 cubits following one account in Middot 2:6. Twelve porch steps fit within the 22-cubit interval before the altar. A continuous ramp, not steps, approaches the altar from the south. Three storeys of side chambers and the court buildings are schematic. The soreg outside the chel follows Middot’s ten-handbreadth height; Josephus gives three cubits instead.',
     certainty: '文献尺寸 · 立面示意', enCertainty: 'Literary dimensions · schematic elevations', reference: 'Mark 11:15–19 · John 2:13–22 · Luke 1:9 · Acts 21:28', sources: ['middot', 'josephus', 'temple'] },
   { id: 'royal-stoa', name: '皇家柱廊与南门阶', en: 'Royal Stoa and southern steps', x: 60, z: 236, onPlatform: true,
     description: '南墙上是三通廊的皇家柱廊。约瑟夫斯记四排共 162 根柱，南排嵌入墙内，中殿宽为侧廊的 1.5 倍，高约为两倍；柱顶上方的墙体托起高屋顶。南面的双门与三门位于平台以下，通道在内部上升。双门前宽约 64 米的阶梯采用宽窄相间的低台阶，抵达门前平台；三门前另设较窄的示意阶道。屋顶、门面及精确标高属于复原，不是现存遗迹的逐石测绘。',
@@ -70,22 +73,26 @@ export const jerusalemSites: JerusalemSite[] = [
     description: '威尔逊拱门东西跨度约 12.8 米，桥面通向圣殿山。2020 年碳十四研究将北侧初期工程定于公元前 20 年至公元 20 年，南侧扩建定于公元 30—60 年，桥宽由 7.4 米增至 14.8 米。本图采用较早的窄桥方案。西侧桥跨为示意，不把后来罗马时期的双列拱券直接当作公元 30 年原貌。西斯图斯广场具体位置、边界及议事建筑轮廓未定，仅以低矮铺地区域表示。',
     enDescription: 'Wilson’s Arch spans about 12.8 m east–west and carries access to the Temple Mount. A 2020 radiocarbon study dates its northern phase to 20 BC–AD 20 and the southern widening to AD 30–60, increasing the bridge from 7.4 to 14.8 m wide. This map chooses the earlier, narrower phase. Western bridge bays are schematic; the later Roman double-row causeway is not copied into AD 30. The Xystus’s precise location, boundaries and civic buildings remain uncertain and are indicated only by a low paved area.',
     certainty: '早期桥宽 · 西段与广场示意', enCertainty: 'Early bridge width · schematic western approach', reference: 'Josephus · Jewish War V.4.2', sources: ['wilsonDating', 'iaaWilson', 'josephus'] },
-  { id: 'antonia', name: '安东尼堡', en: 'Antonia Fortress', x: -60, z: -262,
-    description: '建在圣殿山西北角外的岩台上，岩台约 120 × 45 米，南面是削出的峭壁。约瑟夫斯记四角有塔，三座 50 肘，东南角一座 70 肘，可俯瞰整个圣殿院落。罗马驻军由此看守节期的人群；堡内布局无考古依据。',
-    enDescription: 'Built on a rock platform about 120 × 45 m outside the north-west corner of the Temple Mount, with a cut scarp on its southern side. Josephus gives it four corner towers, three of 50 cubits and the south-eastern one of 70, from which the whole temple court could be watched. The Roman garrison policed the festival crowds from here; the internal plan is unknown.',
-    certainty: '岩台实测 · 建筑推定', enCertainty: 'Measured rock platform · inferred building', reference: 'Acts 21:31–40 · Josephus · Jewish War V.5.8', sources: ['antonia', 'josephus'] },
+  { id: 'antonia', name: '安东尼堡', en: 'Antonia Fortress', x: -104, z: -256,
+    description: '建在圣殿山西北角外的岩台上，岩台约 120 × 45 米，南面是削出的峭壁。约瑟夫斯记四角有塔，三座 50 肘，东南角一座 70 肘，可俯瞰整个圣殿院落。罗马驻军由此看守节期的人群；堡内两座庭院为示意。',
+    enDescription: 'Built on a rock platform about 120 × 45 m outside the north-west corner of the Temple Mount, with a cut scarp on its southern side. Josephus gives it four corner towers, three of 50 cubits and the south-eastern one of 70, from which the whole temple court could be watched. The Roman garrison policed the festival crowds from here; the two internal courts are illustrative.',
+    certainty: '岩台近似 · 建筑推定', enCertainty: 'Approximate rock platform · inferred building', reference: 'Acts 21:31–40 · Josephus · Jewish War V.5.8', sources: ['antonia', 'josephus'] },
   { id: 'palace', name: '希律王宫与三塔', en: 'Herod’s Palace and the three towers', x: -715, z: 330,
-    description: '上城西缘的宫殿，台基南北约 300 米。北侧三座塔守着城墙转角：希匹库约 40 米、法撒勒约 45 米、米利暗约 22 米；今大卫塔的巨石基座即其中之一。犹太行省的巡抚驻耶路撒冷时多半住在这里，但福音书未指明彼拉多审判的地点。',
-    enDescription: 'The palace on the western brow of the Upper City, its podium about 300 m north to south. Three towers guarded the wall angle to the north — Hippicus about 40 m, Phasael about 45 m and Mariamne about 22 m; the massive base of one survives inside today’s Citadel. The Roman prefect most likely lodged here when in Jerusalem, though the Gospels do not name the place of Pilate’s hearing.',
+    description: '约瑟夫斯记载，王宫有高 30 肘的围墙，庭院之间有柱廊、林荫道与水渠。北端三座塔的边长分别为 25、40、20 肘。按惠斯顿译本，希匹库、法撒勒、米利暗三塔约高 40、45、25 米。发掘揭示部分台基，王宫范围、三塔排列与花园布局仍属推测。福音书没有指明彼拉多审判的地点。',
+    enDescription: 'Josephus describes a 30-cubit enclosure, porticoes, planted walks and water channels. The square towers of Hippicus, Phasael and Mariamne measure 25, 40 and 20 cubits across. Using Whiston’s reading, they rise 40, 45 and 25 m here. Excavations reveal parts of the podium. The extent of the palace, order of the towers and garden plan remain conjectural. The Gospels leave the site of Pilate’s hearing open.',
     certainty: '台基考古 · 宫殿复原', enCertainty: 'Excavated podium · reconstructed palace', reference: 'Mark 15:1–20 · Josephus · Jewish War V.4.3–4', sources: ['palace', 'josephus', 'museum'] },
   { id: 'bethesda', name: '毕士大池', en: 'Pool of Bethesda', x: 73, z: -383,
-    description: '圣殿北面的一对大池：北池约 53 × 40 米作蓄水，南池约 47 × 52 米可下水，中间隔着一道厚坝。约翰说这里有五个廊子——四面各一，坝上再一道，正合出土的格局。池深处达十余米。',
-    enDescription: 'A pair of large pools north of the Temple Mount: a northern reservoir about 53 × 40 m and a southern bathing pool about 47 × 52 m, divided by a thick dam. John’s five porticoes fit the excavated plan exactly — one on each side and a fifth across the dam. The pools are over ten metres deep in places.',
+    description: '圣殿北面的一对大池：北池作蓄水，南池有阶梯可下水，中间隔着一道厚坝。约翰说这里有五个廊子——四面各一，坝上再一道，是此处采用的一种复原方案。池深处达十余米。',
+    enDescription: 'A pair of large pools north of the Temple Mount: a northern reservoir and a southern pool with steps, divided by a thick dam. One interpretation of John’s five porticoes places one on each side and a fifth across the dam. The pools are over ten metres deep in places.',
     certainty: '考古遗址 · 柱廊复原', enCertainty: 'Excavated site · reconstructed porticoes', reference: 'John 5:1–9', sources: ['bethesda', 'museum'] },
   { id: 'siloam', name: '西罗亚池与朝圣阶道', en: 'Pool of Siloam and the Pilgrimage Road', x: -26, z: 843,
-    description: '城南梯级水池，第二圣殿时期的池岸呈梯形，约 60 × 50 米，三面有阶。由此向北有一条约 600 米的铺石阶道直上圣殿南墙，街下埋着排水道；街面钱币显示它约在彼拉多任内（公元 26–36 年）完工。',
-    enDescription: 'The stepped pool at the southern end of the city, trapezoidal in the Second Temple period at roughly 60 × 50 m with steps on three sides. From it a paved stepped street climbed about 600 m to the southern wall of the Temple Mount, with a drainage channel beneath. Coins in its make-up date the completion to the governorship of Pilate, AD 26–36.',
-    certainty: '考古遗存 · 轮廓近似', enCertainty: 'Excavated remains · approximate outline', reference: 'John 9:1–11 · Luke 13:4', sources: ['siloam', 'road'] },
+    description: '城南出土的梯级水池常被认作西罗亚池。古代池名与遗址的对应仍有争议。图中台阶、池岸和水位为一种复原。向北的朝圣阶道长约 600 米，路下有排水道。部分路面下发现公元 30—31 年的钱币，因此图中的完整铺装可能晚于公元 30 年。',
+    enDescription: 'This stepped basin near the southern tip of the city is often identified with Siloam. The identification is debated. The banks, steps and water level show one possible reconstruction. A street with a drain beneath it climbed roughly 600 m north to the Temple Mount. Coins dated AD 30–31 under part of the pavement suggest the finished route shown here may postdate AD 30.',
+    certainty: '考古遗存 · 轮廓近似', enCertainty: 'Excavated remains · approximate outline', reference: 'John 9:1–11 · Luke 13:4', sources: ['pools', 'siloam', 'street', 'road'] },
+  { id: 'podium', name: '朝圣街道的阶台', en: 'Street podium', x: -69, z: 623,
+    description: '在西罗亚池以北约 220 米处，考古队发掘出一段宽 8.1 米的石铺道路。东侧的粉红石灰岩阶台伸入街道约 1.9 米。顶石向北、西、南分别有二、三、四级台阶，附近是排水道检修口。有学者提出可能供公开审判或失物招领之用，尚无定论。此段铺装可能晚于公元 30 年。',
+    enDescription: 'About 220 m north of Siloam, excavators exposed an 8.1 m wide street. A pink limestone podium projects about 1.9 m from its eastern curb. Two steps descend north, three west and four south from the top slab, beside a drain access cover. Szanton suggests public hearings or announcements about lost property. Its purpose remains debated. This section of paving may postdate AD 30.',
+    certainty: '发掘尺寸 · 年代与用途未定', enCertainty: 'Excavated dimensions · date and function uncertain', reference: 'IAA · L1000–1001, W2', sources: ['street', 'podium'] },
   { id: 'gihon', name: '基训泉与希西家水道', en: 'Gihon Spring and Hezekiah’s tunnel', x: 135, z: 528,
     description: '大卫城东坡下的间歇泉，是老城唯一的活水。公元前八世纪凿的水道长约 533 米，把泉水引到西罗亚池；住棚节从西罗亚取水上殿的仪式，正是约翰福音七章的背景。',
     enDescription: 'The intermittent spring below the eastern slope of the City of David, the old city’s only living water. A tunnel of about 533 m, cut in the eighth century BC, carries it to the Pool of Siloam. The water drawn from Siloam at the Feast of Tabernacles is the setting of John 7.',
@@ -98,25 +105,25 @@ export const jerusalemSites: JerusalemSite[] = [
     description: '汲沦谷以东、橄榄山西麓的橄榄园。名字出于亚兰文「榨油处」。传统位置在今万国教堂一带，但一世纪园子的边界与祷告的确切地点都无法确认。',
     enDescription: 'An olive grove east of the Kidron at the western foot of the Mount of Olives; the name is Aramaic for an oil press. The traditional site lies around today’s Church of All Nations, but the first-century boundary of the garden and the exact place of prayer are unknown.',
     certainty: '传统定位 · 范围不明', enCertainty: 'Traditional location · unknown boundary', reference: 'Mark 14:32–42 · John 18:1', sources: ['gethsemane'] },
-  { id: 'kidron-tombs', name: '汲沦谷石墓', en: 'Kidron valley tombs', x: 337, z: 118,
-    description: '谷东崖上一组凿岩墓：押沙龙柱、希悉子孙墓与撒迦利亚墓，年代在公元前二世纪至一世纪，是耶稣时代已经矗立的建筑。它们正对圣殿，从殿前望去一览无余——「粉饰的坟墓」的比喻就在这样的景观里说出。',
-    enDescription: 'A group of rock-cut monuments on the eastern scarp — the pillar of Absalom, the tomb of the Bnei Hezir and the tomb of Zechariah — carved between the second and first centuries BC, and so already standing in Jesus’ day. They face the Temple Mount and are fully in view from its courts, the landscape behind the saying about whitewashed tombs.',
-    certainty: '原物尚存 · 位置确定', enCertainty: 'Monuments survive · locations certain', reference: 'Matthew 23:27 · Luke 21:37', sources: ['tombs', 'josephus'] },
+  { id: 'kidron-tombs', name: '汲沦谷石墓', en: 'Kidron valley tombs', x: 334, z: 106,
+    description: '希悉子孙墓的西面有两根多立克柱。南面约 12 米处，传统称为撒迦利亚墓的方锥顶纪念碑没有墓室。北面的押沙龙柱上部由石块砌成，圆鼓上是曲线形顶。名称沿用传统，不能确定所有建筑在公元 30 年已全部落成。',
+    enDescription: 'Two Doric columns frame the west-facing entrance to the Benei Hezir tomb. About 12 m south stands the pyramid-topped monument called Zechariah’s Tomb, which has no burial chamber. To the north, Absalom’s Pillar has a masonry drum and a concave roof. The names reflect tradition. It is uncertain whether all three monuments were complete by AD 30.',
+    certainty: '遗迹尚存 · 具体年代不定', enCertainty: 'Surviving monuments · uncertain chronology', reference: 'Matthew 23:27 · Luke 21:37', sources: ['tombs'] },
   { id: 'olives', name: '橄榄山', en: 'Mount of Olives', x: 956, z: -67,
     description: '城东的石灰岩山脊，主峰约 810 米，比圣殿平台高出约 70 米，隔汲沦谷与圣殿相望。往耶利哥与伯大尼的路翻过山脊；本图只表现地形关系，不标定某次教导或升天的位置。',
     enDescription: 'The limestone ridge east of the city, its summit about 810 m — some 70 m above the esplanade — looking across the Kidron at the Temple. The roads to Bethany and Jericho cross it. The model shows the terrain relationship only, without fixing the site of a particular teaching or of the Ascension.',
     certainty: '地理位置 · 高程实测', enCertainty: 'Geographic location · measured elevations', reference: 'Mark 13:3 · Luke 19:37 · Acts 1:12', sources: ['josephus', 'gethsemane'] },
-  { id: 'upper', name: '上城 · 祭司住宅区', en: 'Upper City · priestly quarter', x: -430, z: 330,
-    description: '中央谷以西的高地，比圣殿平台还高约 30 米。犹太区发掘出多座带马赛克、壁画与洁净池的大宅，其中一座「宫殿式住宅」面积逾 600 平方米——大祭司家族住在这一带，但没有一座宅子能确指为该亚法的家。',
-    enDescription: 'The high ground west of the central valley, standing some 30 m above the esplanade. Excavations in the Jewish Quarter uncovered mansions with mosaics, frescoes and ritual baths, one of them over 600 m². The high-priestly families lived in this quarter, though no single house can be identified as Caiaphas’.',
-    certainty: '考古发掘 · 住宅示意', enCertainty: 'Excavated quarter · illustrative housing', reference: 'Mark 14:53–54 · Josephus · Jewish War V.4.1', sources: ['josephus', 'museum'] },
+  { id: 'upper', name: '上城 · 祭司住宅区', en: 'Upper City · priestly quarter', x: -290, z: 292,
+    description: '上城东坡出土的宫殿式住宅约 600 平方米。石铺中庭西侧是有壁画与灰泥装饰的起居及接待空间。楼梯从中庭通往北、东两侧下层的储藏室与洁净池。模型省略部分屋顶以显示阶梯。邻近街区的院宅依此类遗存示意，不能指认为该亚法的家。',
+    enDescription: 'On the eastern slope of the Upper City, excavators found a mansion of about 600 m². Decorated reception and living rooms stood west of a paved court. Stairs led down to storage rooms and ritual baths on the north and east. Part of the roof is omitted here to show the stair. Surrounding courtyard houses illustrate a type, and no excavated house can be assigned to Caiaphas.',
+    certainty: '考古发掘 · 住宅示意', enCertainty: 'Excavated quarter · illustrative housing', reference: 'Mark 14:53–54 · Josephus · Jewish War V.4.1', sources: ['upper', 'josephus', 'museum'] },
   { id: 'zion', name: '马可楼与该亚法宅第（传统）', en: 'Upper Room and Caiaphas’ house (traditional)', x: -585, z: 700,
     description: '上城南端，传统把最后晚餐的楼房与大祭司的宅第都放在这一带。两处都是拜占庭以后形成的记忆，没有一世纪的直接证据；此处只标出传统位置的大致范围。',
     enDescription: 'At the southern end of the Upper City, tradition places both the room of the Last Supper and the high priest’s house. Both memories took shape in the Byzantine period and neither has first-century evidence; only the approximate traditional area is marked.',
     certainty: '传统记忆 · 无一世纪实证', enCertainty: 'Later tradition · no first-century evidence', reference: 'Mark 14:15 · Mark 14:66–72 · Acts 1:13', sources: ['museum', 'josephus'] },
   { id: 'lower', name: '下城 · 大卫城', en: 'Lower City · City of David', x: 30, z: 600,
     description: '圣殿以南的东南山脊，夹在中央谷与汲沦谷之间，从平台高度一路降到西罗亚池边，落差近百米。这是最古老的居住区，街道走向依发掘资料，住宅为示意。',
-    enDescription: 'The south-eastern ridge below the Temple, between the central and Kidron valleys, falling almost a hundred metres from the esplanade to the Pool of Siloam. This is the oldest inhabited quarter; the street alignment follows excavation reports and the houses are illustrative.',
+    enDescription: 'The south-eastern ridge below the Temple, between the central and Kidron valleys, falling almost a hundred metres from the esplanade to the Pool of Siloam. The main street follows the excavated corridor. The individual house plots are illustrative.',
     certainty: '地理与考古 · 住宅示意', enCertainty: 'Geography and archaeology · illustrative housing', reference: 'John 9:7 · Josephus · Jewish War V.4.1', sources: ['road', 'josephus'] },
   { id: 'bezetha', name: '比西大新区', en: 'Bezetha · the New City', x: -250, z: -470,
     description: '第二道城墙以北的新城区，约瑟夫斯称之为「比西大」，即新城。公元 30 年时这里只有零散房舍、作坊、采石场与墓地；亚基帕一世的第三道城墙要到公元 41 年以后才开始把它圈进城内，本图不画那道墙。',
@@ -138,12 +145,11 @@ export const landformLabels = [
  * retaining walls, which served as the city wall on the east. Josephus traces
  * the northern arm from the Hippicus tower past the Xystus to the temple.
  * Deliberately excludes Agrippa I's third wall (AD 41–44 onward). */
-export const FIRST_WALL: Point[] = [[-700, 175], [-430, 150], [-250, 130], [-102, 104],
+export const FIRST_WALL: Point[] = [[-767, 180], [-654, 180], [-430, 150], [-369, 142], [-250, 130], [-102, 104],
   [-74, 259], [204, 213], [190, 330], [178, 470], [163, 600], [128, 720], [72, 830], [10, 880],
   [-150, 905], [-330, 930], [-500, 930], [-620, 905], [-745, 835], [-790, 700],
-  [-800, 500], [-790, 330], [-700, 175]];
-/** The second wall ran from the Gennath Gate — found in the Jewish Quarter, some
- * 400 m east of today's Jaffa Gate — round the northern quarter to the Antonia.
+  [-800, 500], [-790, 330], [-767, 180]];
+/** The second wall ran from the Gennath Gate — its location debated — round the northern quarter to the Antonia.
  * Its course is inferred, and it is what puts Golgotha outside the city. */
 export const SECOND_WALL: Point[] = [[-369, 142], [-400, -60], [-420, -230], [-390, -390],
   [-300, -440], [-170, -400], [-90, -320], [-60, -280]];
@@ -155,10 +161,19 @@ export const GATES = [
   { id: 'kidron', x: 178, z: 470, w: 8 },
 ];
 /** The stepped street from the Pool of Siloam up the Tyropoeon to the temple —
- * about 600 m of paving over a drainage channel, finished under Pilate — and on
+ * about 600 m of paving over a drainage channel, possibly finished after AD 30 — and on
  * north along the western wall past Robinson's Arch. */
-export const PILGRIM_ROAD: Point[] = [[-40, 820], [-62, 700], [-80, 560], [-92, 420],
-  [-98, 320], ...[270, 228, 160, 76.3, -30].map((z) => platformToWorld(templeWestX(z) - 6.4, z))];
+export const PILGRIM_ROAD: Point[] = [[-40, 816], [-62, 700], [-80, 560], [-92, 420],
+  [-96, 365], [-87, 320], ...[270, 228, 160, 76.3, -30].map((z) => platformToWorld(templeWestX(z) - 6.4, z))];
+
+// A plausible graded roadbed between the pool landing and the arch terrace.
+// Shallow slope over L1000, steeper flights on either side. Intermediate
+// elevations are interpolated design levels, not excavation benchmarks.
+export function streetLevel(z: number) {
+  if (z >= 633) return 46 + (816 - z) * 24 / 183;
+  if (z >= 613) return 70 + (633 - z) * 0.05;
+  return 71 + (613 - z) * 50.45 / (613 - PILGRIM_ROAD[6][1]);
+}
 
 /** West retaining face in the mount's rotated coordinate frame. */
 export function templeWestX(z: number): number {
@@ -244,6 +259,23 @@ export function cityGround(x: number, z: number): number {
       const terrace = foot + 6.6 * Math.max(0, Math.min(1, (263.25 - lz) / 20.25));
       h += (terrace - h) * across * along;
     }
+  }
+  if (z >= PILGRIM_ROAD[6][1] && z <= 816 && x > -130 && x < -15) {
+    const i = PILGRIM_ROAD.findIndex((p) => p[1] <= z);
+    if (i > 0) {
+      const [ax, az] = PILGRIM_ROAD[i - 1], [bx, bz] = PILGRIM_ROAD[i];
+      const dx = Math.abs(x - ax - (bx - ax) * (z - az) / (bz - az));
+      h += (streetLevel(z) - 0.6 - h) * Math.min(1, Math.max(0, (22 - dx) / 15));
+    }
+  }
+  // Leave space for water below the coping of the two stepped basins.
+  if (z > 810 && z < 881) {
+    const edge = Math.max(Math.abs(x + 26) - 32, Math.abs(z - 843) - 25);
+    h -= Math.max(0, h - 41) * Math.min(1, Math.max(0, (7 - edge) / 7));
+  }
+  if (z < -329 && z > -453) {
+    const edge = Math.max(Math.abs(x - 73) - 30, Math.abs(z + 390) - 51);
+    h -= Math.max(0, h - 141) * Math.min(1, Math.max(0, (9 - edge) / 9));
   }
   return h;
 }

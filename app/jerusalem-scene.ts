@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cityGround, distanceToPath, platformToWorld, FIRST_WALL, SECOND_WALL, GATES, PILGRIM_ROAD, PLATFORM, JERUSALEM_BOUNDS, insidePolygon, type Point } from './jerusalem-data';
+import { cityGround, streetLevel, distanceToPath, platformToWorld, FIRST_WALL, SECOND_WALL, GATES, PILGRIM_ROAD, PLATFORM, JERUSALEM_BOUNDS, insidePolygon, type Point } from './jerusalem-data';
 
 const stone = new THREE.Color('#d5c7a7');
 const darkStone = new THREE.Color('#a69a7f');
@@ -60,14 +60,14 @@ export function buildJerusalemScene() {
   }
   /** A supported staircase rising north (-z), optionally turned as a group.
    * Each tread starts at the foundation so the flight has no floating slices. */
-  function stair(parent: THREE.Object3D, name: string, x: number, z: number, bottom: number, top: number, width: number, treads: number[], rotation = 0) {
+  function stair(parent: THREE.Object3D, name: string, x: number, z: number, bottom: number, top: number, width: number, treads: number[], rotation = 0, foundation = 1) {
     const group = part(parent, name);
     group.position.set(x, 0, z); group.rotation.y = rotation;
     const length = treads.reduce((sum, d) => sum + d, 0);
     let cursor = length / 2;
     treads.forEach((d, i) => {
       const y = bottom + (top - bottom) * (i + 1) / treads.length;
-      box(group, 0, bottom - 1, cursor - d / 2, width, y - bottom + 1, d, '#cabf9f');
+      box(group, 0, bottom - foundation, cursor - d / 2, width, y - bottom + foundation, d, '#cabf9f');
       cursor -= d;
     });
     group.userData.flight = { bottom, top, length, width, steps: treads.length };
@@ -100,17 +100,22 @@ export function buildJerusalemScene() {
   /** A run of columns carrying an entablature, between two points of a group.
    * Shafts are collected per group and drawn as one instanced mesh at the end. */
   const columnsBy = new Map<THREE.Object3D, number[][]>();
-  function colonnade(parent: THREE.Object3D, x1: number, z1: number, x2: number, z2: number, y: number, height: number, spacing = 6, radius = 0.85, count?: number) {
+  function colonnade(parent: THREE.Object3D, x1: number, z1: number, x2: number, z2: number, y: number, height: number, spacing = 6, radius = 0.85, count?: number, beam: 'full' | 'inset' | 'none' = 'full') {
     if (!columnsBy.has(parent)) columnsBy.set(parent, []);
     const columns = columnsBy.get(parent)!;
     const length = Math.hypot(x2 - x1, z2 - z1);
     const n = count ? count - 1 : Math.max(1, Math.round(length / spacing));
     for (let i = 0; i <= n; i++) {
       const x = x1 + (x2 - x1) * i / n, z = z1 + (z2 - z1) * i / n;
+      // Intersecting porticoes share the corner shaft and its capital.
+      if (columns.some(([cx, cy, cz]) => Math.abs(cx - x) < 1e-6 && cy === y + height / 2 && Math.abs(cz - z) < 1e-6)) continue;
       columns.push([x, y + height / 2, z, radius, height, radius]);
       box(parent, x, y + height - 0.8, z, radius * 2.6, 1, radius * 2.6, '#c1b394');
     }
-    box(parent, (x1 + x2) / 2, y + height, (z1 + z2) / 2, radius * 3.6, 2.4, length + radius * 4, '#c0af8b', Math.atan2(x2 - x1, z2 - z1));
+    if (beam === 'none') return;
+    // At a T-junction the crossbeam ends at the face of the through beam.
+    const span = beam === 'inset' ? length - radius * 3.6 : length + radius * 4;
+    box(parent, (x1 + x2) / 2, y + height, (z1 + z2) / 2, radius * 3.6, 2.4, span, '#c0af8b', Math.atan2(x2 - x1, z2 - z1));
   }
 
   const bounds = JERUSALEM_BOUNDS;
@@ -120,8 +125,11 @@ export function buildJerusalemScene() {
     ...Array.from({ length: count + 1 }, (_, i) => min + (max - min) * i / count),
     ...Array.from({ length: Math.floor((far - near) / 2) + 1 }, (_, i) => near + i * 2),
   ])].sort((a, b) => a - b);
-  const terrainXs = samples(bounds.west, bounds.east, 224, -220, 160);
-  const terrainZs = samples(bounds.north, bounds.south, 208, -70, 320);
+  const terrainXs = samples(bounds.west, bounds.east, 205, -220, 160);
+  const terrainZs = [...new Set([...samples(bounds.north, bounds.south, 200, -70, 320),
+    ...Array.from({ length: 51 }, (_, i) => 810 + i * 1.5),
+    ...Array.from({ length: 61 }, (_, i) => -452 + i * 2),
+  ])].sort((a, b) => a - b);
   const nx = terrainXs.length - 1, nz = terrainZs.length - 1;
   const terrain = new THREE.PlaneGeometry(bounds.east - bounds.west, bounds.south - bounds.north, nx, nz);
   terrain.rotateX(-Math.PI / 2);
@@ -132,7 +140,10 @@ export function buildJerusalemScene() {
     const z = terrainZs[Math.floor(i / (nx + 1))];
     const y = cityGround(x, z);
     pos.setXYZ(i, x, y, z);
-    const c = new THREE.Color('#5d6a52').lerp(new THREE.Color('#b8a680'), Math.max(0, Math.min(1, (y - 45) / 135)));
+    const patch = (Math.sin(x * 0.023 + z * 0.036) + Math.sin(x * 0.051 - z * 0.021)
+      + Math.sin(x * 0.095 + 2 * Math.cos(z * 0.053))) * 0.048;
+    const c = new THREE.Color('#555f3e').lerp(new THREE.Color('#ab956e'),
+      THREE.MathUtils.clamp(0.15 + (y - 45) / 235 + patch, 0, 1));
     colors.push(c.r, c.g, c.b);
   }
   terrain.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -186,17 +197,33 @@ export function buildJerusalemScene() {
   platformGeometry.rotateX(Math.PI / 2);
   platformGeometry.translate(0, PLATFORM.top, 0);
   const temple = site('temple', mount);
+  // Set the western sanctuary chamber near the traditional anchor and
+  // leave a lane between the eastern soreg and the outer portico.
+  temple.position.x = -7;
   const royal = site('royal-stoa', mount);
-  mount.add(new THREE.Mesh(platformGeometry, mat(darkStone)));
-  // Ashlar courses along every retaining face, so the walls read as masonry.
-  const courses: number[][] = [];
-  for (let i = 0; i < local.length; i++) {
-    const [ax, az] = local[i], [bx, bz] = local[(i + 1) % local.length];
-    const length = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bx - ax, bz - az);
-    for (let y = 96; y < PLATFORM.top; y += 2.6) courses.push([(ax + bx) / 2, y, (az + bz) / 2, 1, 1.5, length, rot]);
+  // ExtrudeGeometry uses local metres for its UVs. Alternate the joints in
+  // successive courses and generate subtle colour variation without assets.
+  const paving = new Uint8Array(256 * 256 * 4);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const row = Math.floor(y / 32), tx = (x + row % 2 * 32) % 256;
+    const block = (row * 17 + Math.floor(tx / 64) * 23) % 19;
+    const joint = tx % 64 === 0 || y % 32 === 0;
+    const shade = (joint ? 158 : 225) + block + (x * y % 11);
+    const index = (y * 256 + x) * 4;
+    paving.fill(shade, index, index + 3);
+    paving[index + 3] = 255;
   }
-  instances(mount, boxGeometry, '#8d8368', courses);
-
+  const masonry = new THREE.DataTexture(paving, 256, 256);
+  masonry.wrapS = masonry.wrapT = THREE.RepeatWrapping;
+  masonry.repeat.set(1 / 10, 1 / 10);
+  masonry.minFilter = THREE.LinearMipmapLinearFilter;
+  masonry.magFilter = THREE.LinearFilter;
+  masonry.generateMipmaps = true;
+  masonry.needsUpdate = true;
+  mount.add(new THREE.Mesh(platformGeometry, [
+    new THREE.MeshStandardMaterial({ color: '#dfd2b6', map: masonry, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: '#c2af91', map: masonry, roughness: 1 }),
+  ]));
   // Double porticoes round the outer court; the eastern one is Solomon's Portico.
   const SOUTH = 240;
   const WEST = local[3][0], EAST = local[2][0]; // where the south wall meets the side walls
@@ -215,22 +242,30 @@ export function buildJerusalemScene() {
       return [u.px + u.dx * t, u.pz + u.dz * t] as const;
     });
   }
-  for (const d of [10, 24]) {
-    const [nw2, ne2, se2, sw2] = inset(d);
-    colonnade(mount, nw2[0], nw2[1], ne2[0], ne2[1], PLATFORM.top, 12.5, 6);
-    colonnade(mount, nw2[0], nw2[1], sw2[0], sw2[1] - 36, PLATFORM.top, 12.5, 6);
-    colonnade(mount, ne2[0], ne2[1], se2[0], se2[1] - 36, PLATFORM.top, 12.5, 6);
-  }
-  {
-    const [nw2, ne2, se2, sw2] = inset(17);
-    const roof = (a: readonly [number, number], b: readonly [number, number]) => {
-      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      box(mount, (a[0] + b[0]) / 2, PLATFORM.top + 14.5, (a[1] + b[1]) / 2, 20, 2, length, '#cbbb9a', Math.atan2(b[0] - a[0], b[1] - a[1]));
+  // A single mitred outline follows the skew corners of the north,
+  // east and west porticoes. Separate rectangular runs overlap at each turn.
+  function porticoBand(offset: number, width: number, y: number, height: number, color: string) {
+    const run = (d: number) => {
+      const [nw, ne, se, sw] = inset(d);
+      return [[sw[0], SOUTH - 36], nw, ne, [se[0], SOUTH - 36]];
     };
-    roof(nw2, ne2);
-    roof(nw2, [sw2[0], sw2[1] - 36]);
-    roof(ne2, [se2[0], se2[1] - 36]);
+    const outline = [...run(offset - width / 2), ...run(offset + width / 2).reverse()];
+    const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, z)));
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+    geometry.rotateX(Math.PI / 2);
+    geometry.translate(0, y + height, 0);
+    mount.add(new THREE.Mesh(geometry, mat(color)));
   }
+  for (const d of [10, 24]) {
+    const [nw, ne, se, sw] = inset(d);
+    const shafts = (a: Point, b: Point) =>
+      colonnade(mount, a[0], a[1], b[0], b[1], PLATFORM.top, 12.5, 6, 0.85, undefined, 'none');
+    shafts(nw, ne);
+    shafts(nw, [sw[0], SOUTH - 36]);
+    shafts(ne, [se[0], SOUTH - 36]);
+    porticoBand(d, 3.06, PLATFORM.top + 12.5, 2.4, '#c0af8b');
+  }
+  porticoBand(17, 20, PLATFORM.top + 14.9, 1.6, '#cbbb9a');
   // Josephus Ant. 15.413–416: 162 Corinthian columns, three aisles in a
   // 1:1.5:1 ratio, with the SOUTHERN row engaged in the wall. His 27-foot
   // shafts do not run the full height of the 100-foot central nave.
@@ -240,7 +275,7 @@ export function buildJerusalemScene() {
   rows.forEach((z, i) => {
     // 40/41/41/40 is a schematic distribution of the literary total.
     colonnade(stoa, WEST + 4, z, EAST - 4, z, PLATFORM.top, 8.2, 7, 0.85, i === 0 || i === 3 ? 40 : 41);
-    box(stoa, stoaX, PLATFORM.top + 10.6, z, stoaWidth, 4.4, 1.8, '#b9a785');
+    box(stoa, stoaX, PLATFORM.top + 10.6, z, stoaWidth, 4.4, i === 0 ? 1.2 : 1.8, '#b9a785');
   });
   box(stoa, stoaX, PLATFORM.top, SOUTH - 1, stoaWidth, 15, 1.8);
   // Clerestory masonry and windows support the raised roof continuously.
@@ -250,8 +285,8 @@ export function buildJerusalemScene() {
     box(stoa, stoaX, PLATFORM.top + 28.8, z, stoaWidth, 1.2, 1.8);
   }
   box(stoa, stoaX, PLATFORM.top + 30, (rows[1] + rows[2]) / 2, stoaWidth, 1.1, 16, '#bba37c');
-  for (const z of [(rows[0] + rows[1]) / 2, (rows[2] + rows[3]) / 2]) {
-    box(stoa, stoaX, PLATFORM.top + 15, z, stoaWidth, 1, 10.8, '#c5b593');
+  for (const [a, b] of [[rows[0] + 0.9, rows[1] + 0.9], [rows[2] - 0.9, rows[3] - 0.9]]) {
+    box(stoa, stoaX, PLATFORM.top + 15, (a + b) / 2, stoaWidth + 0.8, 1, a - b, '#c5b593');
   }
 
   // ---- The inner precinct, in cubits ---------------------------------------
@@ -284,13 +319,13 @@ export function buildJerusalemScene() {
   // its edge: ten handbreadths high, with the thirteen breaches the Greek kings
   // made in it and the priests repaired.
   const chel = { west: court.west - cu(10), east: women.east + cu(10), north: court.north - cu(10), south: court.south + cu(10) };
-  // Twelve steps up to the chel, on every side of the precinct.
+  // Each tread wraps the previous one. The north/south runs own the corners.
   for (let i = 0; i < 12; i++) {
-    const out = i * cu(0.5), y = chelFloor - (i + 1) * rise;
-    box(temple, chel.east + out, y, axis, cu(0.5), rise, chel.south - chel.north + out * 2, '#c8bfa6');
-    box(temple, chel.west - out, y, axis, cu(0.5), rise, chel.south - chel.north + out * 2, '#c8bfa6');
+    const out = (i + 0.5) * rise, y = chelFloor - (i + 1) * rise;
+    box(temple, chel.east + out, y, axis, cu(0.5), rise, chel.south - chel.north + 2 * i * rise, '#c8bfa6');
+    box(temple, chel.west - out, y, axis, cu(0.5), rise, chel.south - chel.north + 2 * i * rise, '#c8bfa6');
     for (const z of [chel.north - out, chel.south + out]) {
-      box(temple, (chel.west + chel.east) / 2, y, z, chel.east - chel.west + out * 2, rise, cu(0.5), '#c8bfa6');
+      box(temple, (chel.west + chel.east) / 2, y, z, chel.east - chel.west + 2 * (i + 1) * rise, rise, cu(0.5), '#c8bfa6');
     }
   }
   box(temple, (chel.west + chel.east) / 2, outerFloor, axis, chel.east - chel.west, chelFloor - outerFloor, chel.south - chel.north, '#cfc6ae');
@@ -308,12 +343,12 @@ export function buildJerusalemScene() {
   // The Court of the Women, with four unroofed chambers forty cubits square in
   // its corners — Nazirites, wood, those with skin disease, oil — the balcony
   // added so the women could look on from above, and the thirteen shofar chests.
-  box(temple, (women.west + women.east) / 2, chelFloor - 4, axis, women.east - women.west, 4, court.south - court.north, '#c7bea1');
-  for (const z of [court.north, court.south]) box(temple, (women.west + women.east) / 2, chelFloor, z, women.east - women.west, cu(20), 3, '#cdc4ab');
+  // The chel slab already carries this court at exactly chelFloor.
+  for (const z of [court.north, court.south]) box(temple, (women.west + women.east) / 2, chelFloor, z, women.east - women.west - 3, cu(20), 3, '#cdc4ab');
   gatedWall(temple, women.east, chelFloor, axis, court.south - court.north, cu(24), 3, [0], cu(10), cu(20), Math.PI / 2).name = 'women-east-gate';
-  for (const x of [women.west + cu(20) + 1.5, women.east - cu(20) - 1.5]) {
-    for (const z of [court.north + cu(20) + 1.5, court.south - cu(20) - 1.5]) {
-      for (const [dx, dz, w, d] of [[0, -cu(20), cu(40), 1.2], [0, cu(20), cu(40), 1.2], [-cu(20), 0, 1.2, cu(40)], [cu(20), 0, 1.2, cu(40)]]) {
+  for (const x of [women.west + cu(20) + 2.1, women.east - cu(20) - 2.1]) {
+    for (const z of [court.north + cu(20) + 2.1, court.south - cu(20) - 2.1]) {
+      for (const [dx, dz, w, d] of [[0, -cu(20), cu(40) + 1.2, 1.2], [0, cu(20), cu(40) + 1.2, 1.2], [-cu(20), 0, 1.2, cu(40) - 1.2], [cu(20), 0, 1.2, cu(40) - 1.2]]) {
         box(temple, x + dx, chelFloor, z + dz, w, cu(14), d, '#c9c0a7');
       }
     }
@@ -337,18 +372,18 @@ export function buildJerusalemScene() {
   // north, and on the east the Nicanor Gate, whose bronze doors were kept when
   // all the others were replaced with gold.
   box(temple, (court.west + court.east) / 2, chelFloor, axis, court.east - court.west, courtFloor - chelFloor, court.south - court.north, '#c7bea1');
-  for (const z of [court.north, court.south]) gatedWall(temple, (court.west + court.east) / 2, courtFloor, z, court.east - court.west, cu(24), 3, [-32, -10, 12, 34]);
+  for (const z of [court.north, court.south]) gatedWall(temple, (court.west + court.east) / 2, courtFloor, z, court.east - court.west - 3, cu(24), 3, [-32, -10, 12, 34]);
   box(temple, court.west, courtFloor, axis, 3, cu(22), court.south - court.north, '#cdc4ab');
   gatedWall(temple, court.east, courtFloor, axis, court.south - court.north, cu(24), 3, [0], cu(10), cu(20), Math.PI / 2).name = 'nicanor-gate';
-  for (const dz of [-2.9, 2.9]) box(temple, court.east + 1.6, courtFloor, axis + dz, 0.45, cu(20), 0.7, gold);
-  for (const dz of [-cu(12), cu(12)]) box(temple, court.east + 0.4, courtFloor, axis + dz, 5, cu(18), cu(9), '#8a6a2e');
+  for (const dz of [-2.9, 2.9]) box(temple, court.east + 1.725, courtFloor, axis + dz, 0.45, cu(20), 0.7, gold);
+  for (const dz of [-cu(12), cu(12)]) box(temple, court.east + 2.2, courtFloor, axis + dz, 1.4, cu(18), cu(9), '#8a6a2e');
 
   // Eleven cubits for Israel, then a dais of three half-cubit steps lifting the
   // Court of the Priests two and a half cubits above it.
   const daisEast = court.east - cu(11), daisWest = daisEast - cu(2);
   box(temple, daisEast - 0.125, courtFloor, axis, 0.25, cu(1), court.south - court.north - 3);
   for (let i = 0; i < 3; i++) box(temple, daisEast - 0.375 - i * 0.25, courtFloor, axis, 0.25, cu(1.5 + i * 0.5), court.south - court.north - 3);
-  box(temple, (court.west + daisWest) / 2, courtFloor, axis, daisWest - court.west, priestFloor - courtFloor, court.south - court.north - 3).name = 'priest-floor';
+  box(temple, (court.west + 1.5 + daisWest) / 2, courtFloor, axis, daisWest - court.west - 1.5, priestFloor - courtFloor, court.south - court.north - 3).name = 'priest-floor';
 
   // Six chambers open off the court: salt, parvah and the washers' chamber on
   // the north; the wood chamber, the chamber of the exile with its cistern, and
@@ -360,7 +395,7 @@ export function buildJerusalemScene() {
       const x = -26 + i * 22;
       box(temple, x, priestFloor, z, 10, 7, 4, '#c4bb9e');
       box(temple, x, priestFloor + 7, z, 10.4, 0.6, 4.4, '#b3a887');
-      box(temple, x, priestFloor, z + d * 2.05, 2, 4, 0.15, '#4a4437');
+      box(temple, x, priestFloor, z + d * 2.075, 2, 4, 0.15, '#4a4437');
     }
   }
 
@@ -414,30 +449,53 @@ export function buildJerusalemScene() {
   for (const sign of [-1, 1]) box(sanctuary, (porch.east + porch.west) / 2, porchFloor, axis + sign * 15, porch.east - porch.west, cu(100), 20, '#efe7d4');
   box(sanctuary, (porch.east + porch.west) / 2, porchFloor + cu(40), axis, porch.east - porch.west, cu(60), cu(20), '#efe7d4');
   box(temple, cells.x, porchFloor, axis, cells.w, cu(40), cu(70), '#eae2ce');
-  box(temple, cells.x, porchFloor + cu(40), axis, cells.w + 1, cu(3), cu(70) + 1, '#d8cfb6'); // guttering over the cells
+  box(temple, cells.x - 0.25, porchFloor + cu(40), axis, cells.w + 0.5, cu(3), cu(70) + 1, '#d8cfb6'); // guttering over the cells
   // Three storeys of cells: 15 each north/south and eight west (Middot 4.3).
   for (let level = 0; level < 3; level++) {
     for (const sign of [-1, 1]) {
-      box(temple, cells.x, porchFloor + (level + 1) * 6.4, axis + sign * 17.6, cells.w, 0.35, 0.45, '#b9ad94');
+      box(temple, cells.x, porchFloor + (level + 1) * 6.4, axis + sign * 17.6, cells.w - 0.5, 0.35, 0.45, '#b9ad94');
       for (let i = 0; i < 5; i++) box(temple, body.west + 4 + i * 8, porchFloor + 2 + level * 6.4, axis + sign * 17.55, 1.2, 2, 0.12, '#6d624e');
     }
     for (let i = 0; i < (level === 2 ? 2 : 3); i++) box(temple, body.west - 0.05, porchFloor + 2 + level * 6.4, axis + (i - (level === 2 ? 0.5 : 1)) * 8, 0.12, 2, 1.2, '#6d624e');
   }
-  box(temple, cells.x + 3, porchFloor, axis, cells.w - 6, cu(100), cu(32), '#efe7d4');
-  box(temple, cells.x + 3, porchFloor + cu(100), axis, cells.w - 5, cu(3), cu(33), '#e2d9c0'); // the parapet
+  box(temple, cells.x + 3, porchFloor + cu(43), axis, cells.w - 6, cu(57), cu(32), '#efe7d4');
+  box(temple, cells.x + 2.5, porchFloor + cu(100), axis, cells.w - 6, cu(3), cu(33), '#e2d9c0'); // the parapet
   box(temple, (porch.east + porch.west) / 2, porchFloor + cu(100), axis, porch.east - porch.west + 1, cu(3), cu(101), '#e2d9c0');
-  box(temple, (porch.east + porch.west) / 2, porchFloor + cu(100) - cu(1), axis, porch.east - porch.west - 1, cu(1), cu(100) - 1, gold);
+  // War 5.222–224. The extent of individual gold plates and mouldings
+  // is an illustration. Leave the recess open all the way to the lintel.
+  for (const side of [-1, 1]) {
+    box(sanctuary, porch.east + 0.08, porchFloor, axis + side * 15, 0.16, 50, 20, '#dda441');
+    for (const offset of [5.7, 13.5, 23.6]) {
+      box(sanctuary, porch.east + 0.32, porchFloor + 0.5, axis + side * offset, 0.65, 45, 1.1, '#f1ca72');
+    }
+    for (const dz of [7.5, 11, 16, 19, 22]) {
+      box(sanctuary, porch.east + 0.22, porchFloor, axis + side * dz, 0.12, 48, 0.12, '#ad7828');
+    }
+  }
+  box(sanctuary, porch.east + 0.08, porchFloor + 20, axis, 0.16, 30, 10, '#dda441');
+  for (const y of [22.5, 44, 46.5, 49]) {
+    box(sanctuary, porch.east + 0.5, porchFloor + y, axis, 1.3, 0.9, 50.6, '#f1c366');
+  }
   // Golden spikes along the roofs, so that no bird should settle on the house.
   const spikes: number[][] = [];
   for (let i = 0; i < 24; i++) {
     spikes.push([porch.east - 0.5, porchFloor + cu(103), axis - cu(48) + i * 2.1, 0.2, cu(1), 0.2]);
     spikes.push([cells.x + 3, porchFloor + cu(103), axis - cu(15) + i * 0.65, 0.2, cu(1), 0.2]);
   }
-  instances(temple, columnGeometry, gold, spikes);
+  instances(temple, coneGeometry, gold, spikes);
   // The porch stands open — Josephus hangs a golden vine with clusters the
   // height of a man over it — and the doorway of the Hekhal behind it is twenty
   // cubits high and ten broad, with its four doors.
-  box(temple, porch.east + 0.5, porchFloor + cu(40), axis, 1.8, cu(5), cu(26), gold);
+  box(temple, porch.east + 0.76, porchFloor + cu(40), axis, 1.2, cu(5), cu(26), gold);
+  for (let i = -6; i <= 6; i++) {
+    const dz = i * 0.94;
+    box(temple, porch.east + 1.45, porchFloor + 21 + Math.sin(i * 1.8) * 0.5, axis + dz, 0.24, 0.4, 0.94, '#f8d775');
+    if (i % 2 === 0) for (let j = 0; j < 3; j++) {
+      const grape = new THREE.Mesh(treeGeometry, mat('#e5ac38'));
+      grape.position.set(porch.east + 1.52, porchFloor + 20.8 + Math.sin(i * 1.8) * 0.5 - j * 0.48, axis + dz);
+      grape.scale.setScalar(0.5 - j * 0.1); temple.add(grape);
+    }
+  }
   box(temple, porch.west + 0.2, porchFloor, axis, 0.25, cu(20), cu(10), '#4a4029');
 
   // Small low-poly figures give the courts a human scale without pretending to
@@ -484,14 +542,14 @@ export function buildJerusalemScene() {
     const foot = cityGround(...platformToWorld(x, SOUTH + 3 + length)) + 0.3;
     const threshold = foot + 6.6;
     stair(royal, `${name}-gate-steps`, x, SOUTH + 3 + length / 2, foot, threshold, width, treads);
-    box(royal, x, foot - 1, SOUTH + 1.6, width, threshold - foot + 1, 3.2).name = `${name}-gate-landing`;
+    box(royal, x, foot - 1, SOUTH + 1.5, width, threshold - foot + 1, 3).name = `${name}-gate-landing`;
     box(royal, x, foot - 1, SOUTH + 4.25 + length, width, 1, 2.5);
     for (let i = 0; i < doors; i++) {
       const gx = x + (i - (doors - 1) / 2) * 5;
       // Recessed portal facade at the actual wall face; interiors are hidden
       // by the platform solid, not represented as archaeological cutaways.
       box(royal, gx, threshold, SOUTH + 0.36, 3.6, 5, 0.15, '#38362c');
-      for (const side of [-1, 1]) box(royal, gx + side * 2.1, threshold, SOUTH + 0.65, 0.6, 5.5, 0.65);
+      for (const side of [-1, 1]) box(royal, gx + side * 2.1, threshold, SOUTH + 0.65, 0.6, 5, 0.65);
       box(royal, gx, threshold + 5, SOUTH + 0.65, 4.8, 0.6, 0.65);
     }
   }
@@ -524,23 +582,23 @@ export function buildJerusalemScene() {
     const z = flightStart - (i + 0.5) * stepDepth;
     const bayZ = 10.2 + Math.max(0, Math.min(5, Math.round((z - 10.2) / 5.8))) * 5.8;
     const base = Math.max(stairFoot - 1, vaultTop(bayZ));
-    box(stairDeck, stairX, base, z, 11.6, stairFloor(z - stepDepth / 2) - base, stepDepth + 0.02);
+    box(stairDeck, stairX, base, z, 11.6, stairFloor(z - stepDepth / 2) - base, stepDepth);
   }
   // Parapets follow the stairs without sealing the transverse vault openings.
   for (const x of [stairX - 5.8, stairX + 5.8]) {
     for (let i = 0; i < nSteps; i++) {
       const z = flightStart - (i + 0.5) * stepDepth;
-      box(robinson, x, stairFloor(z - stepDepth / 2), z, 0.55, 0.9, stepDepth + 0.02, darkStone);
+      box(robinson, x, stairFloor(z - stepDepth / 2), z, 0.55, 0.9, stepDepth, darkStone);
     }
   }
   for (let i = 0; i < 6; i++) {
     const z = 10.2 + i * 5.8;
     const h = vaultTop(z) - stairFoot;
     if (h >= 3.5) archWall(robinson, stairX, stairFoot, z, 4, 2, h, 11.6, darkStone, Math.PI / 2, 0.9);
-    else if (h > 0) box(robinson, stairX, stairFoot - 1, z, 11.6, h + 1, 5.8, darkStone);
+    else if (h > 0) box(robinson, stairX, stairFoot - 1, z, 11.4, h + 1, 5.8, darkStone);
   }
   box(robinson, stairX, stairFoot - 1, 0, 11.6, landingTop - stairFoot + 1, 15.2);
-  stair(robinson, 'robinson-east-flight', -9.1, 0, landingTop, PLATFORM.top, 13, Array(17).fill(18.2 / 17), -Math.PI / 2);
+  stair(robinson, 'robinson-east-flight', -9.1, 0, landingTop, PLATFORM.top, 13, Array(17).fill(18.2 / 17), -Math.PI / 2, 0);
   // Shop recesses on the eastern face of the west pier leave the street open.
   for (const z of [-5, 0, 5]) box(robinson, -14.5, rStreet, z, 0.12, 3.6, 2.8, '#494537');
 
@@ -560,83 +618,213 @@ export function buildJerusalemScene() {
     if (height > 6) archWall(wilson, x, base, 0, 7.4, 3.7, height, 7.4, darkStone, 0, 1.8);
     else if (height > 0) box(wilson, x, base, 0, 11, height, 7.4, darkStone);
   }
-  box(wilson, (abutment + 1.8) / 2, deckBottom, 0, 1.8 - abutment, 1, 7.4).name = 'wilson-deck';
+  box(wilson, abutment / 2, deckBottom, 0, -abutment, 1, 7.4).name = 'wilson-deck';
   for (const z of [-3.5, 3.5]) box(wilson, (abutment + 1.8) / 2, PLATFORM.top, z, 1.8 - abutment, 1, 0.45);
   // A low, terrain-supported plaza indicates the uncertain Xystus location.
   // No invented enclosing walls or confidently positioned council chamber.
   const xystus = part(wilson, 'xystus');
-  for (let x = abutment - 38; x < abutment; x += 4) for (let z = -16; z < 20; z += 4) {
+  for (let x = abutment - 40; x < abutment; x += 4) for (let z = -16; z < 20; z += 4) {
     const y = Math.max(PLATFORM.top, cityGround(...platformToWorld(westAt(76.3) + x + 2, 76.3 + z + 2)) + 0.2);
-    box(xystus, x + 2, y - 3, z + 2, 4.1, 3, 4.1, '#bcb59e');
+    box(xystus, x + 2, y - 3, z + 2, 4, 3, 4, '#bcb59e');
   }
 
-  // ---- Everything else, in world coordinates ------------------------------
+  // ---- Districts, fortifications and pools --------------------------------
 
-  // The Antonia, on its own rock north-west of the enclosure.
+  // Battlements and narrow lights are schematic. The heights below include
+  // the crown, so the parapets do not add another storey to the literary totals.
+  function tower(parent: THREE.Object3D, x: number, z: number, base: number, width: number, height: number, solid: number) {
+    const top = base + height, half = width / 2;
+    box(parent, x, base, z, width, solid, width, '#b7a37c');
+    box(parent, x, base + solid, z, width - 0.6, height - solid - 1.5, width - 0.6, '#dacbae');
+    box(parent, x, base + solid - 0.4, z, width + 0.4, 0.5, width + 0.4);
+    box(parent, x, top - 2, z, width + 0.6, 0.75, width + 0.6);
+    const n = Math.round(width / 2.5);
+    for (let side = 0; side < 4; side++) {
+      const face = part(parent, 'tower-face');
+      face.position.set(x, 0, z); face.rotation.y = side * Math.PI / 2;
+      box(face, 0, top - 1.25, half - 0.4, side % 2 ? width - 1.6 : width, 0.5, 0.8);
+      for (let i = 0; i < n; i++) box(face, (i + 0.5) * width / n - half, top - 0.75, half - 0.4, 0.7, 0.75, 0.8);
+      for (let y = top - 6; y > base + solid; y -= 5) {
+        for (let i = -1; i <= 1; i++) box(face, i * width * 0.24, y, half - 0.3, 0.8, 1.9, 0.12, '#554b3b');
+      }
+    }
+  }
+
+  // War 5.238–243. Set the south facade on the scarp at the NW corner.
   const antonia = site('antonia', mount);
-  box(antonia, -48, 132, -271, 122, 14, 47, '#b5a888');
-  box(antonia, -48, 146, -271, 108, 12, 36, '#c7bfa5');
-  for (const dx of [-61, 61]) for (const dz of [-23.5, 23.5]) {
-    const high = dx > 0 && dz > 0;
-    box(antonia, -48 + dx, 146, -271 + dz, 17, high ? 34 : 24, 17);
-    for (let i = -1; i <= 1; i++) for (const side of [-6, 6]) box(antonia, -48 + dx + i * 6, 146 + (high ? 34 : 24), -271 + dz + side, 3, 2.5, 3);
+  const fortFloor = 158, ax = -92, az = -273;
+  box(antonia, ax, 122, az, 120, fortFloor - 122, 45, '#ab9878');
+  for (const side of [-1, 1]) {
+    const z = az + side * 18;
+    box(antonia, ax, fortFloor, z, 92, 19, 9);
+    box(antonia, ax, fortFloor + 19, z, 92, 1, 10, '#bba17b');
+    for (let i = -10; i <= 10; i++) {
+      for (const h of [7, 13]) box(antonia, ax + i * 4.2, fortFloor + h, z + side * 4.5, 1, 2.4, 0.15, '#655944');
+    }
+    for (const end of [-1, 1]) {
+      const corner = part(antonia, 'antonia-tower');
+      tower(corner, ax + end * 53, az + side * 16, fortFloor, 14, end > 0 && side > 0 ? 35 : 25, 12);
+    }
   }
-  // The Struthion pool, cut in the rock beside the fortress.
-  box(antonia, -108, 140, -300, 52, 1, 14, '#477b7a');
+  box(antonia, ax, fortFloor, az, 10, 19, 27);
+  box(antonia, ax, fortFloor + 19, az, 10, 1, 26);
+  for (const x of [ax - 53, ax + 53]) box(antonia, x, fortFloor, az, 10, 20, 18);
+  for (const x of [ax - 26, ax + 26]) {
+    box(antonia, x, fortFloor, az, 42, 0.3, 18, '#c7b694');
+    for (const z of [az - 10, az + 10]) colonnade(antonia, x - 19, z, x + 19, z, fortFloor, 8, 4.8, 0.55);
+  }
+  // Struthion reservoir, north of the fortress.
+  box(antonia, ax, 135, -304, 54, 21, 16, '#b5a888');
+  box(antonia, ax, 156, -304, 52, 0.12, 14, '#477b7a');
 
-  // Herod's palace on the western hill, and the three towers on the wall.
+  // War 5.163–181 and Peleg-Barkat (2019). A hypothetical arrangement
+  // within the previous approximate precinct, with a supported level terrace.
   const palace = site('palace');
-  const py = cityGround(-715, 340);
-  box(palace, -715, py - 4, 340, 132, 8, 300, '#a99b7c');
-  for (const x of [-762, -668]) box(palace, x, py + 4, 345, 34, 19, 250);
-  for (const z of [215, 470]) box(palace, -715, py + 4, z, 120, 16, 34);
-  box(palace, -715, py + 4, 345, 46, 1, 150, '#647759'); // the garden between the two wings
-  box(palace, -715, py + 5, 320, 16, 1, 40, '#527c78'); // the pool Josephus describes
-  for (const [x, h] of [[-770, 40], [-712, 45], [-655, 22]]) {
-    box(palace, x, py + 2, 180, 20, h, 20);
-    box(palace, x, py + 2 + h, 180, 23, 2.5, 23, gold);
-  }
-
-  // Pools. Bethesda is twin trapezoids under five porticoes; Siloam is stepped
-  // on three sides; Amygdalon and the Serpent's Pool are the city's reservoirs.
-  // A basin read from outside: the terrain cannot be cut, so the rim stands a
-  // little proud of the ground and the water sits just inside it.
-  function pool(group: THREE.Object3D, x: number, z: number, w: number, d: number, steps = 4) {
-    let y = -Infinity, low = Infinity;
-    for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
-      const h = cityGround(x + dx * (w / 2 + 4), z + dz * (d / 2 + 4));
-      y = Math.max(y, h); low = Math.min(low, h);
+  const py = 181, px = -710;
+  box(palace, px, 145, 338.5, 128, py - 146, 297, '#b4a080');
+  box(palace, px, py - 1, 338.75, 129, 1, 297.5, '#ded0b2');
+  for (const side of [-1, 1]) {
+    const x = px + side * 62;
+    box(palace, x, py, 337, 4, cu(30), 300);
+    for (const z of [205, 270, 335, 400, 465]) {
+      box(palace, x, py - 2, z, 10, 20, 10);
+      box(palace, x, py + 18, z, 11, 1, 11, '#c6b391');
     }
-    const skirt = Math.max(10, y - low + 6);
-    for (const dx of [-1, 1]) box(group, x + dx * (w / 2 + 1.6), y + 3 - skirt, z, 3.2, skirt, d + 6.4, '#b6ac90');
-    for (const dz of [-1, 1]) box(group, x, y + 3 - skirt, z + dz * (d / 2 + 1.6), w + 6.4, skirt, 3.2, '#b6ac90');
-    box(group, x, y + 1.2, z, w, 0.6, d, '#3f6f70');
-    for (let i = 0; i < steps; i++) {
-      const inset = i * 2.4;
-      box(group, x, y + 1.2 + i * 0.55, z + d / 2 - 1.2 - inset, w - inset * 2, 0.55, 2.4, '#c6bda0');
-      for (const dx of [-1, 1]) box(group, x + dx * (w / 2 - 1.2 - inset), y + 1.2 + i * 0.55, z, 2.4, 0.55, d - inset * 2, '#c6bda0');
+    // Suites on the long sides overlook two garden courts.
+    for (const z of [271, 403]) {
+      box(palace, px + side * 50, py, z, 18, 12, 94);
+      box(palace, px + side * 50, py + 12, z, 19, 1, 96, '#b09070');
+      colonnade(palace, px + side * 35, z - 47, px + side * 35, z + 47, py, 8, 5, 0.6);
+      box(palace, px + side * 38, py + 10.4, z, 9, 0.8, 96, '#c1a27f');
     }
   }
-  pool(site('siloam'), -26, 843, 60, 50);
+  for (const z of [205, 337, 469]) {
+    gatedWall(palace, px, py, z, 116, 15, z === 205 ? 30 : 34, [0], 7, 9);
+    box(palace, px, py + 15, z, 117, 1, 35, '#af8964');
+    box(palace, px, py + 16, z, 55, 4, 24);
+    box(palace, px, py + 20, z, 57, 1, 26, '#c19972');
+    for (const side of [-1, 1]) {
+      for (let i = -9; i <= 9; i++) {
+        if (Math.abs(i) > 0) box(palace, px + i * 5.5, py + 8, z + side * (z === 205 ? 15 : 17), 1.8, 4, 0.2, '#604b39');
+      }
+    }
+  }
+  const gardenTrees: number[][] = [];
+  for (const z of [271, 403]) {
+    box(palace, px, py, z, 62, 0.15, 85, '#82915b');
+    box(palace, px, py + 0.15, z, 16, 0.45, 62, '#ebe0c3');
+    box(palace, px, py + 0.6, z, 14, 0.08, 60, '#448487');
+    for (const side of [-1, 1]) {
+      box(palace, px + side * 14, py + 0.15, z, 4, 0.2, 85);
+      box(palace, px + side * 19, py + 0.15, z, 1.4, 0.15, 78, '#598680');
+      colonnade(palace, px - 35, z + side * 45, px + 35, z + side * 45, py, 8, 5, 0.6, undefined, 'inset');
+      box(palace, px, py + 10.4, z + side * 47, 67, 0.8, 7, '#c1a27f');
+      for (let i = -4; i <= 4; i++) {
+        const x = px + side * 25;
+        box(palace, x, py + 0.15, z + i * 9, 0.85, 3.85, 0.85, '#6e583e');
+        gardenTrees.push([x, py + 6, z + i * 9, 3.8, 4.7, 3.8]);
+      }
+    }
+  }
+  instances(palace, treeGeometry, '#47643d', gardenTrees);
+  // Whiston, War 5.171 reads 50 cubits for Mariamne (other texts give 55).
+  const hippicus = part(palace, 'hippicus'), phasael = part(palace, 'phasael'), mariamne = part(palace, 'mariamne');
+  tower(hippicus, -767, 180, py, cu(25), cu(80), cu(30 + 20));
+  tower(mariamne, -654, 180, py, cu(20), cu(50), cu(20));
+  box(phasael, px, py, 180, 20, 20, 20, '#b7a37c');
+  for (const side of [-9, 9]) {
+    colonnade(phasael, px - 9, 180 + side, px + 9, 180 + side, py + 20, 4.5, 3, 0.48);
+    colonnade(phasael, px + side, 174, px + side, 186, py + 20, 4.5, 3, 0.48);
+  }
+  box(phasael, px, py + 25, 180, 20, 2, 20);
+  tower(phasael, px, 180, py + 27, 15, 18, 2);
+  box(palace, px, 155, 180, 127, py - 155, 20, '#b4a080');
+  // Level basins recessed into the terrain. Water levels are illustrative.
+  const siloam = site('siloam');
+  // The unexcavated extent and number of exposed courses are interpretive.
+  // Extrude continuous U-shaped treads so the corners share the same mitres.
+  function basinLayer(top: number, inset: number, depth: number, color: string) {
+    const bank = new THREE.Shape();
+    const edge = (d: number) => {
+      const north = 34 - d * (1 + 8 / 54), south = 26 - d;
+      return [[-south, 27], [-north, -27 + d], [north, -27 + d], [south, 27]];
+    };
+    const outline = edge(inset);
+    if (depth) outline.push(...edge(inset + depth).reverse());
+    bank.setFromPoints(outline.map(([x, z]) => new THREE.Vector2(x, z)));
+    bank.closePath();
+    const shape = new THREE.ExtrudeGeometry(bank, { depth: top - 28, bevelEnabled: false });
+    shape.rotateX(Math.PI / 2);
+    const layer = new THREE.Mesh(shape, mat(color));
+    layer.position.set(-26, top, 843); siloam.add(layer);
+  }
+  basinLayer(42.45, 0.18, 0, '#418182');
+  let setback = 0;
+  for (let i = 0; i < 15; i++) {
+    const depth = i === 4 || i === 9 ? 1.62 : 0.42;
+    basinLayer(46.05 - i * 0.25, setback, depth, i % 5 === 4 ? '#ebdbb8' : '#d5c3a1');
+    setback += depth;
+  }
+  box(siloam, -26, 28, 870, 53, 18, 1.5);
   const bethesda = site('bethesda');
-  pool(bethesda, 73, -415, 53, 40, 0); pool(bethesda, 73, -367, 47, 52, 0);
-  const by = cityGround(73, -390) + 3;
-  for (const z of [-441, -393, -341]) colonnade(bethesda, 44, z, 102, z, by, 7, 7);
-  for (const x of [44, 102]) colonnade(bethesda, x, -441, x, -341, by, 7, 7);
+  const by = 146;
+  const bathRun = 16 * 0.63;
+  for (const [a, b] of [[-437.5, -397], [-389, -342.5 - bathRun]]) {
+    box(bethesda, 73, 141.3, (a + b) / 2, 53, 0.8, b - a, '#3f7a7b');
+  }
+  for (const z of [-440, -393, -340]) {
+    box(bethesda, 73, 132, z, 62, by - 132, z === -393 ? 8 : 5);
+    colonnade(bethesda, 44, z, 102, z, by, 7, 5, 0.85, undefined, 'inset');
+    box(bethesda, 73, by + 9.4, z, 65, 0.8, 8, '#b69870');
+  }
+  for (const x of [44, 102]) {
+    // Terminate the side walls and eaves at each cross-wall.
+    for (const [a, b] of [[-437.5, -397], [-389, -342.5]]) {
+      box(bethesda, x, 132, (a + b) / 2, 5, by - 132, b - a);
+    }
+    // Make the divider a column station on both long sides.
+    colonnade(bethesda, x, -440, x, -393, by, 7, 5, 0.85, undefined, 'none');
+    colonnade(bethesda, x, -393, x, -340, by, 7, 5, 0.85, undefined, 'none');
+    box(bethesda, x, by + 7, -390, 3.06, 2.4, 103.4, '#c0af8b');
+    for (const [a, b] of [[-436, -397], [-389, -344]]) {
+      box(bethesda, x, by + 9.4, (a + b) / 2, 7, 0.8, b - a, '#b69870');
+    }
+  }
+  stair(bethesda, 'bethesda-descent', 73, -342.5 - bathRun / 2, 142, by, 53, Array(16).fill(0.63), Math.PI);
   const reservoirs = new THREE.Group(); root.add(reservoirs);
-  pool(reservoirs, -654, -83, 73, 44, 0); // Amygdalon, the Pool of the Towers
-  pool(reservoirs, -864, 649, 100, 40, 0); // the Serpent's Pool in the Hinnom
+  for (const [x, z, w, d] of [[-654, -83, 73, 44], [-864, 649, 100, 40]]) {
+    const y = Math.max(...[-1, 1].flatMap(a => [-1, 1].map(b => cityGround(x + a * w / 2, z + b * d / 2))));
+    box(reservoirs, x, y - 26, z, w + 4, 27, d + 4, '#b6ac90');
+    box(reservoirs, x, y + 1, z, w, 0.2, d, '#427371');
+  }
 
-  // The palatial mansion of the Herodian Quarter: a courtyard house of some
-  // 600 m² with frescoes, mosaics and its own ritual baths.
+  // A schematic cutaway of the Palatial Mansion. The upper, western
+  // reception wing and the lower eastern service rooms follow the slope.
   const upper = site('upper');
-  const uy = cityGround(-290, 292);
-  box(upper, -290, uy, 292, 34, 8, 30, '#d0c4a4');
-  box(upper, -290, uy + 8, 292, 36, 1.2, 32, '#b3a382');
-  box(upper, -290, uy + 1, 292, 16, 0.4, 14, '#9fae8b'); // the peristyle court
-  for (const dx of [-13, 13]) box(upper, -290 + dx, uy + 9.2, 292, 7, 4, 30, '#d6cbab');
-  box(upper, -308, uy + 0.4, 310, 5, 0.6, 5, '#477b7a'); // a mikveh in the basement rooms
-
+  upper.position.set(-290, 156, 292);
+  box(upper, 0, -13, 0, 25, 8, 24, '#b69e77');
+  box(upper, -8.5, -5, 0, 8, 5, 24, '#dfcda6');
+  box(upper, 0.75, -5, 0, 10.5, 5, 12, '#dfcda6');
+  box(upper, -8.5, 0, 0, 8, 6.4, 24, '#e6d6b3');
+  box(upper, -8.5, 6.4, 0, 8.6, 0.5, 24.6, '#c4a67e');
+  for (const z of [-9, 9]) {
+    box(upper, 4, -5, z, 17, 9.6, 6, '#dcceaf');
+    box(upper, 4, 4.6, z, 17.4, 0.4, 6.4, '#c4a67e');
+  }
+  for (const z of [-4, 0, 4]) {
+    box(upper, -4.45, 0, z, 0.1, 3.4, 1.6, '#523f31');
+    box(upper, -4.38, 3.4, z, 0.26, 0.4, 2.2, '#af5136');
+  }
+  for (let x = -4; x <= 5; x++) for (let z = -6; z < 6; z++) {
+    box(upper, x + 0.5, 0, z + 0.5, 0.97, 0.08, 0.97, '#ece0c5');
+  }
+  stair(upper, 'mansion-stair', 8.5, 3, -5, 0, 3.6, Array(20).fill(0.25), Math.PI / 2);
+  for (const z of [-5.8, 5.8]) {
+    box(upper, 9, -5, z, 1.4, 2.7, 0.4, '#493b2d');
+    for (const x of [-1.5, 3]) box(upper, x, 0.08, z, 1.5, 2.72, 0.4, '#584334');
+  }
+  box(upper, 9, -5, -2, 5, 0.5, 4, '#428080');
+  box(upper, 12, -5, 0, 1, 6, 12);
   // Akeldama: the rock face on the Hinnom's southern slope, honeycombed with
   // first-century burial chambers.
   const hinnom = site('hinnom');
@@ -660,29 +848,53 @@ export function buildJerusalemScene() {
   const gihon = site('gihon');
   const spring = cityGround(135, 528);
   box(gihon, 135, spring - 6, 528, 26, 9, 22, '#ac a2 88'.replaceAll(' ', ''));
-  box(gihon, 135, spring + 3, 528, 16, 7, 13, '#bdb191');
+  box(gihon, 135, spring + 3, 523, 15, 7, 3, '#bdb191');
   for (const dx of [-11, 11]) box(gihon, 135 + dx, spring + 3, 528, 7, 11, 9, '#b0a487');
   box(gihon, 135, spring + 3.2, 528, 9, 0.6, 7, '#3f6f70'); // the basin the spring fills
   // Hezekiah's tunnel runs underground from here to Siloam, so nothing of it
   // belongs on the surface; only its mouth is built.
-  box(gihon, 148, spring - 1, 534, 5, 4, 6, '#3d382c');
+  box(gihon, 148, spring - 1, 534, 5, 3.6, 6, '#3d382c');
 
-  // Kidron valley monuments: Absalom's pillar, the Bnei Hezir tomb, Zechariah's.
+  // Zissu & Abadi (2024), pp. 368–371. The paired engaged columns
+  // of the freestanding monuments differ from the open burial portico.
   const tombs = site('kidron-tombs');
+  function memorial(x: number, z: number, y: number, size: number) {
+    const half = size / 2;
+    box(tombs, x, y - 4, z, size, 10, size, '#b8a684');
+    const shafts = [];
+    for (const sign of [-1, 1]) {
+      for (const dx of [-half, -half / 3, half / 3, half]) {
+        shafts.push([x + dx, y + 3, z + sign * half, 0.34, 5, 0.34]);
+        if (Math.abs(dx) < half) shafts.push([x + sign * half, y + 3, z + dx, 0.34, 5, 0.34]);
+      }
+      box(tombs, x, y + 5.5, z + sign * half, size + 0.8, 0.4, 0.8);
+      box(tombs, x + sign * half, y + 5.5, z, 0.8, 0.4, size - 0.8);
+    }
+    instances(tombs, columnGeometry, stone, shafts);
+    box(tombs, x, y + 6, z, size + 0.5, 1, size + 0.5, '#c8b18b');
+    box(tombs, x, y + 7, z, size + 1.2, 0.45, size + 1.2);
+  }
   const ay = cityGround(331, 83);
-  box(tombs, 331, ay, 83, 9, 12, 9, '#c6bb9c');
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 5, 14), mat('#c6bb9c'));
-  drum.position.set(331, ay + 14.5, 83); tombs.add(drum);
-  const cone = new THREE.Mesh(coneGeometry, mat('#bfb393'));
-  cone.position.set(331, ay + 21, 83); cone.scale.set(4.4, 8, 4.4); tombs.add(cone);
+  memorial(331, 83, ay, 7);
+  box(tombs, 331, ay + 7.45, 83, 6.6, 1.55, 6.6);
+  const profile = [[3.2, 9], [3.2, 12], [3.45, 12.2], [3.45, 12.6],
+    [2.3, 14], [1.5, 15.4], [0.85, 17], [0.55, 18.7], [1, 19.6], [0, 19.8]];
+  const crown = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 24), mat(stone));
+  crown.position.set(331, ay, 83); tombs.add(crown);
   const hy = cityGround(336, 118);
-  box(tombs, 336, hy, 118, 12, 7, 9, '#b7ac8d');
-  colonnade(tombs, 331, 114, 341, 114, hy, 6, 5, 0.6);
-  const zy = cityGround(340, 152);
-  box(tombs, 340, zy, 152, 9, 8, 9, '#c6bb9c');
-  const pyramid = new THREE.Mesh(coneGeometry, mat('#bfb393'));
-  pyramid.position.set(340, zy + 12, 152); pyramid.scale.set(7, 8, 7); pyramid.rotation.y = Math.PI / 4;
-  pyramid.geometry = new THREE.ConeGeometry(1, 1, 4); tombs.add(pyramid);
+  box(tombs, 340, hy - 6, 118, 6, 17, 17, '#af9e80');
+  box(tombs, 334.75, hy - 6, 118, 4.5, 6, 14);
+  for (const z of [112, 124]) box(tombs, 334.75, hy, z, 4.5, 5, 2, '#b6a586');
+  box(tombs, 337, hy, 118, 0.2, 3, 1.5, '#423b31');
+  colonnade(tombs, 333, 116, 333, 120, hy, 5, 4, 0.56, 2, 'none');
+  box(tombs, 334.75, hy + 5, 118, 4.5, 6, 14, '#bdab8a');
+  box(tombs, 332, hy + 5, 118, 0.4, 0.7, 14);
+  const zy = cityGround(337, 130);
+  for (let i = 0; i < 3; i++) box(tombs, 337, i === 0 ? zy - 3 : zy + i * 0.3, 130, 8 - i * 0.65, i === 0 ? 3.3 : 0.3, 8 - i * 0.65);
+  memorial(337, 130, zy + 0.9, 5.6);
+  const pyramid = new THREE.Mesh(new THREE.ConeGeometry(4.8, 5, 4), mat('#bfb393'));
+  pyramid.position.set(337, zy + 10.85, 130); pyramid.rotation.y = Math.PI / 4;
+  tombs.add(pyramid);
 
   // Golgotha: a spur left standing in an abandoned quarry, with rock-cut tombs
   // in the face across the garden.
@@ -691,7 +903,7 @@ export function buildJerusalemScene() {
   // The quarry floor, the faces left standing round it, the spur of poor stone
   // the quarrymen walked away from, and the tomb chambers cut into the west face.
   box(golgotha, -528, gy - 1.2, -30, 58, 1.2, 56, '#bfb69b');
-  for (const [dx, dz, w, d] of [[0, -29, 62, 5], [-31, 0, 5, 56], [31, 0, 5, 56]]) {
+  for (const [dx, dz, w, d] of [[0, -29, 62, 5], [-31.5, 0.75, 5, 54.5], [31.5, 0.75, 5, 54.5]]) {
     box(golgotha, -528 + dx, gy - 1, -30 + dz, w, 6.5, d, '#b0a68b');
   }
   const spur = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), mat('#a8a089'));
@@ -713,104 +925,233 @@ export function buildJerusalemScene() {
   instances(golgotha, treeGeometry, '#57704b', gardenLeaves);
 
   // ---- Walls, gates and the stepped street --------------------------------
+  // A square end at a bend leaves a wedge on one side and overlaps
+  // the next block on the other. Cut both ends on the angle bisector.
+  function joinSlope(path: Point[], index: number, bearing: number) {
+    if (index < 1 || index >= path.length) return 0;
+    const [ax, az] = path[index - 1], [bx, bz] = path[index];
+    const slope = Math.tan((Math.atan2(bx - ax, bz - az) - bearing) / 2);
+    return Math.abs(slope) < 1e-6 ? 0 : slope;
+  }
+  function course(parent: THREE.Group, x: number, y: number, z: number, width: number, height: number,
+    length: number, color: string, bearing: number, start: number, end: number) {
+    if (!start && !end) {
+      box(parent, x, y, z, width, height, length, color, bearing);
+      return;
+    }
+    const w = width / 2, d = length / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(-w, -d + w * start);
+    shape.lineTo(w, -d - w * start);
+    shape.lineTo(w, d - w * end);
+    shape.lineTo(-w, d + w * end);
+    shape.closePath();
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+    geometry.rotateX(Math.PI / 2);
+    const mesh = new THREE.Mesh(geometry, mat(color));
+    mesh.position.set(x, y + height, z);
+    mesh.rotation.y = bearing;
+    parent.add(mesh);
+  }
   // Where the outline follows the enclosure, the retaining walls already are the
   // city wall; drawing a second one on the esplanade's edge would be a fiction.
   const enclosure = [...PLATFORM.corners, PLATFORM.corners[0]];
   const onEnclosure = (x: number, z: number) => distanceToPath(x, z, enclosure) < 15;
+  const gateAt = (x: number, z: number) => GATES.find(g => g.x === x && g.z === z);
   function wallPath(points: Point[], inferred: boolean) {
     for (let i = 1; i < points.length; i++) {
       const [ax, az] = points[i - 1], [bx, bz] = points[i];
       if (onEnclosure(ax, az) && onEnclosure(bx, bz)) continue;
+      if (ax === -767 && bx === -654) continue; // palace towers
       const length = Math.hypot(bx - ax, bz - az);
-      const n = Math.ceil(length / 22);
       const rot = Math.atan2(bx - ax, bz - az);
-      const at = (j: number) => [ax + (bx - ax) * (j + 0.5) / n, az + (bz - az) * (j + 0.5) / n];
-      // A wall's crown is level over a stretch and steps down with the hill, so
-      // take the high ground of each piece and its neighbours: following every
-      // piece exactly leaves a row of loose blocks, levelling the whole run
-      // leaves a cliff where the ground falls away.
+      const start = gateAt(ax, az) ? 10 : 0;
+      // Stop the reconstructed northern arm at the bridge approach.
+      // A wall across the street here would seal the excavated passage.
+      const end = bx === -102 && bz === 104 ? length - 24 : gateAt(bx, bz) ? length - 10 : length;
+      const n = Math.ceil((end - start) / 14), run = (end - start) / n;
+      const at = (m: number) => [ax + (bx - ax) * m / length, az + (bz - az) * m / length] as const;
       for (let j = 0; j < n; j++) {
-        if (inferred && j % 3 === 2) continue; // Gaps communicate an uncertain course.
-        const [x, z] = at(j);
-        let crown = -Infinity;
-        for (const k of [j - 1, j, j + 1]) {
-          const [nx, nz] = at(Math.max(0, Math.min(n - 1, k)));
-          crown = Math.max(crown, cityGround(nx, nz) + 14);
+        if (inferred && j % 4 === 2) continue;
+        const d = start + j * run;
+        const [x, z] = at(d + run / 2);
+        const high = Math.max(cityGround(...at(d)), cityGround(...at(d + run)));
+        const crown = high + 11, y = cityGround(x, z) - 7;
+        const block = inferred ? '#ad956c' : '#c9b591';
+        const from = j === 0 && !start && !onEnclosure(ax, az) ? joinSlope(points, i - 1, rot) : 0;
+        const to = j === n - 1 && end === length ? joinSlope(points, i + 1, rot) : 0;
+        course(walls, x, y, z, 5, crown - y, run, block, rot, from, to);
+        course(walls, x, crown, z, 5.4, 0.5, run, '#ddcba6', rot, from, to);
+        for (let k = 0; k < 5; k++) {
+          const [mx, mz] = at(d + (k + 0.5) * run / 5);
+          for (const side of [-2, 2]) box(walls, mx + side * Math.cos(rot), crown + 0.5, mz - side * Math.sin(rot), 1, 1, 1.35, block, rot);
         }
-        const y = cityGround(x, z) - 5;
-        box(walls, x, y, z, 6, crown - y, length / n + 1.5, inferred ? '#ad956c' : '#b9ad91', rot);
-        if (j % 2 === 0) box(walls, x, crown, z, 6.4, 2, 4.5, '#b9ad91', rot);
+        // Interval and tower placement are approximate. Keep the gate
+        // passages and the three distinct palace towers free.
+        if (j % (inferred ? 4 : 5) === 0 && d > 12 && length - d > 18) {
+          box(walls, x, y - 1, z, 10, crown + 6 - y, 10, block, rot);
+          box(walls, x, crown + 5, z, 11, 0.8, 11, '#dfcfae', rot);
+          for (const side of [-1, 1]) for (let k = -2; k <= 2; k++) {
+            const dx = side * 4.7, dz = k * 2.25;
+            box(walls, x + dx * Math.cos(rot) + dz * Math.sin(rot), crown + 5.8, z - dx * Math.sin(rot) + dz * Math.cos(rot), 1.1, 1.1, 1.2, block, rot);
+          }
+        }
       }
-      if (!inferred) box(walls, ax, cityGround(ax, az) - 5, az, 12, 24, 12);
     }
   }
   wallPath(FIRST_WALL, false); wallPath(SECOND_WALL, true);
   for (const gate of GATES) {
-    const y = cityGround(gate.x, gate.z) - 4;
-    box(walls, gate.x, y, gate.z, gate.w, 11, 9, '#4a4437');
-    for (const side of [-1, 1]) box(walls, gate.x + side * (gate.w / 2 + 4), y, gate.z, 8, 20, 10);
-  }
-  // The street is 8 m of paving hugging the valley floor, laid in short courses
-  // that overlap so the fall of the ground — about 80 m over the 600 m from
-  // Siloam to the temple — shows as steps rather than as gaps.
-  for (let i = 1; i < PILGRIM_ROAD.length; i++) {
-    const [ax, az] = PILGRIM_ROAD[i - 1], [bx, bz] = PILGRIM_ROAD[i];
-    const length = Math.hypot(bx - ax, bz - az);
-    const n = Math.max(1, Math.round(length / 3.5));
-    const rot = Math.atan2(bx - ax, bz - az);
-    for (let j = 0; j < n; j++) {
-      const x = ax + (bx - ax) * (j + 0.5) / n, z = az + (bz - az) * (j + 0.5) / n;
-      const ux = (bx - ax) / length, uz = (bz - az) / length;
-      let top = -Infinity;
-      for (const along of [-0.6, 0, 0.6]) for (const across of [-1, 0, 1]) {
-        const px = x + ux * along * (length / n) - uz * across * 4.2;
-        const pz = z + uz * along * (length / n) + ux * across * 4.2;
-        top = Math.max(top, cityGround(px, pz));
-      }
-      box(roads, x, top - 2.4, z, 8, 2.6, length / n + 1.6, j % 2 ? '#d9cca7' : '#d1c39c', rot);
+    const index = FIRST_WALL.findIndex(([x, z]) => x === gate.x && z === gate.z);
+    const [ax, az] = FIRST_WALL[index - 1], [bx, bz] = FIRST_WALL[index + 1];
+    const passage = part(walls, 'gate-' + gate.id);
+    passage.position.set(gate.x, cityGround(gate.x, gate.z), gate.z);
+    passage.rotation.y = Math.atan2(az - bz, bx - ax);
+    archWall(passage, 0, -6, 0, gate.w * 0.55, gate.w * 0.275, 19, 8, stone);
+    for (const side of [-1, 1]) {
+      const x = side * (gate.w * 0.275 + 5);
+      box(passage, x, -8, 0, 10, 26, 15);
+      box(passage, x, 18, 0, 10.8, 1, 15.8, '#c2aa86');
+      for (const z of [-7, 7]) for (const dx of [-4, -1.33, 1.33, 4]) box(passage, x + dx, 19, z, 1.4, 1.3, 1.4);
     }
   }
 
-  // ---- Illustrative housing ------------------------------------------------
+  // Excavation L1000. Place the street podium on the east edge of a
+  // 5 m tread. The adjoining treads expose two risers north and four south.
+  const podium = site('podium', roads);
+  const podiumX = -62 - 18 * (700 - 623) / 140;
+  podium.position.set(podiumX, streetLevel(623), 623);
+  podium.rotation.y = Math.atan2(18, 140);
+  for (let i = 0; i < 4; i++) {
+    const w = 0.90 + Math.min(i, 3) * 0.34;
+    const north = -0.675 - Math.min(i, 2) * 0.34;
+    const south = 0.675 + i * 0.34;
+    const edge = i === 3 ? 1.35 : north;
+    box(podium, 4.05 - w / 2, 0.5 - i * 0.25, (south + edge) / 2, w, 0.25, south - edge,
+      i % 2 ? '#c6917d' : '#d6a28c').name = 'podium-slab-' + i;
+  }
+  // Paving touches different levels on each side of the stepped base.
+  const halfTread = 2.5 * Math.hypot(1, 18 / 140);
+  const northEdge = 0.675 + 2 * 0.34;
+  box(podium, 3.08, 0, -(northEdge + halfTread) / 2, 1.94, 0.25, halfTread - northEdge, '#dfcdaa');
+  box(podium, 1.2, -0.13, 0, 0.53, 0.15, 0.60, '#948567').name = 'drain-cover';
+  box(podium, 4.45, -1, 0, 0.8, 3.5, 15, '#b19b78');
+  for (let i = 1; i < PILGRIM_ROAD.length; i++) {
+    const [ax, az] = PILGRIM_ROAD[i - 1], [bx, bz] = PILGRIM_ROAD[i];
+    const length = Math.hypot(bx - ax, bz - az);
+    const rot = Math.atan2(bx - ax, bz - az);
+    // Break the run at the measured section so its paving lands exactly
+    // at the level of the podium. Elsewhere limit individual risers.
+    const cuts = i === 2 ? [az, 635.5, 610.5, bz] : [az, bz];
+    for (let k = 1; k < cuts.length; k++) {
+      const south = cuts[k - 1], north = cuts[k];
+      const measured = south === 635.5;
+      const rise = streetLevel(north) - streetLevel(south);
+      const n = measured ? 5 : Math.ceil(Math.max((south - north) / 3.5, i <= 6 ? rise / 0.22 : 0));
+      const depth = (south - north) / n;
+      for (let j = 0; j < n; j++) {
+        const z = south - (j + 0.5) * depth, x = ax + (bx - ax) * (z - az) / (bz - az);
+        const top = i <= 6 ? streetLevel(z) : cityGround(x, z) + 0.24;
+        if (measured && j === 2) {
+          box(podium, 0, -3, (1.35 - halfTread) / 2, 8.1, 3, halfTread + 1.35, '#e0cda7');
+          box(podium, 0, -3, (1.35 + halfTread) / 2, 8.1, 2.75, halfTread - 1.35, '#e7d9bc');
+          continue;
+        }
+        const from = j === 0 && south === az ? joinSlope(PILGRIM_ROAD, i - 1, rot) : 0;
+        const to = j === n - 1 && north === bz ? joinSlope(PILGRIM_ROAD, i + 1, rot) : 0;
+        course(roads, x, top - 3, z, 8.1, 3, depth * length / (az - bz),
+          j % 2 ? '#e7d9bc' : '#e0cda7', rot, from, to);
+      }
+    }
+  }
+  // Courtyard houses sit on stepped foundations. Group adjoining plots
+  // along a common bearing, leaving lanes and the excavated sites clear.
   let seed = 30;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-  const bodies: number[][] = [], roofs: number[][] = [];
-  const northQuarter: Point[] = [[-369, 142], ...SECOND_WALL.slice(1), [-102, 104], [-250, 130]];
-  const platformWorld = PLATFORM.corners;
-  for (let x = -820; x < 240; x += 26) for (let z = -520; z < 950; z += 25) {
-    const hx = x + (random() - 0.5) * 12, hz = z + (random() - 0.5) * 12;
-    const inCity = insidePolygon(hx, hz, FIRST_WALL) || insidePolygon(hx, hz, northQuarter);
-    // Bezetha north of the wall is open ground with scattered building on it.
-    const suburb = !inCity && hz < -260 && hx > -560 && hx < 120 && random() > 0.72;
-    if (!inCity && !suburb) continue;
-    if (insidePolygon(hx, hz, platformWorld)) continue;
-    if (hx > -180 && hx < 230 && hz > -330 && hz < 300) continue; // the temple's approaches
-    if (hx < -640 && hz > 150 && hz < 500) continue; // Herod's palace
-    if (Math.hypot(hx + 26, hz - 843) < 70 || Math.hypot(hx - 73, hz + 390) < 80) continue; // pools
-    if (Math.hypot(hx + 654, hz + 83) < 60) continue;
-    if (distanceToPath(hx, hz, PILGRIM_ROAD) < 20) continue; // the stepped street
-    if (Math.abs(hx - (-250 + hz * 0.1)) < 12 && hz > 150) continue; // the upper city's spine
-    if (random() > 0.87) continue;
-    const w = 10 + random() * 11, d = 10 + random() * 11, h = 4.5 + random() * 8;
-    const y = cityGround(hx, hz) - 1;
-    bodies.push([hx, y + h / 2, hz, w, h, d, (random() - 0.5) * 0.35]);
-    roofs.push([hx, y + h + 0.35, hz, w + 0.8, 0.7, d + 0.8, bodies[bodies.length - 1][6]]);
+  const northQuarter: Point[] = [...SECOND_WALL, [-102, 104], [-250, 130]];
+  const houses: number[][] = [], plaster: THREE.Color[] = [];
+  const palette = ['#dfcca9', '#e6d9bb', '#c4b497', '#cdbc9d', '#d9c6a4'].map(c => new THREE.Color(c));
+  const roofs = ['#b89873', '#b89f7e', '#cdb795', '#d4b995'].map(c => new THREE.Color(c));
+  const openings = new THREE.Color('#584936');
+  let houseCount = 0;
+  for (let row = 0, z = -545; z < 950; row++, z += 23 + random() * 3) {
+    const shift = random() * 19;
+    for (let x = -810 + shift; x < 220; x += 22 + random() * 4) {
+      const hx = x + random() * 1.4, hz = z + random() * 1.4 + Math.sin(x * 0.024 + row * 0.3) * 5;
+      const inCity = insidePolygon(hx, hz, FIRST_WALL) || insidePolygon(hx, hz, northQuarter);
+      const suburb = !inCity && hz < -280 && hx > -560 && hx < 120 && random() > 0.82;
+      if (!inCity && !suburb) continue;
+      if (insidePolygon(hx, hz, PLATFORM.corners) || distanceToPath(hx, hz, enclosure) < 36) continue;
+      if (distanceToPath(hx, hz, FIRST_WALL) < 18 || distanceToPath(hx, hz, SECOND_WALL) < 18) continue;
+      if (hx > -190 && hz > -340 && hz < 300) continue;
+      if (hx > -325 && hz > 60 && hz < 140) continue;
+      if (hx < -625 && hz > 150 && hz < 505) continue;
+      if (Math.abs(hx + 290) < 27 && Math.abs(hz - 292) < 27) continue;
+      if (Math.abs(hx + 240) < 125 && hz < -410) continue;
+      if (Math.hypot(hx + 26, hz - 843) < 62 || Math.hypot(hx - 73, hz + 390) < 81) continue;
+      if (Math.hypot(hx - 135, hz - 528) < 36 || distanceToPath(hx, hz, PILGRIM_ROAD) < 21) continue;
+      if (Math.abs(hx - (-250 + hz * 0.1)) < 13 && hz > 150) continue;
+      if (random() < 0.075) continue;
+      const upperHill = hx < -230 && hz > 150;
+      const w = (upperHill ? 17 : 13) + random() * 3, d = 15 + random() * 5;
+      const angle = (hz < 150 ? -0.09 : hx > -200 ? 0.12 : Math.sin(row * 0.65) * 0.115);
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const corners = [-1, 1].flatMap(a => [-1, 1].map(b => cityGround(hx + a * w / 2, hz + b * d / 2)));
+      const bottom = Math.min(...corners) - 2, y = Math.max(...corners) + 0.3;
+      if (y - bottom > 12) continue;
+      const color = palette[Math.floor(random() * palette.length)];
+      const roof = roofs[Math.floor(random() * roofs.length)];
+      function block(u: number, v: number, base: number, width: number, height: number, depth: number, tint: THREE.Color) {
+        houses.push([hx + u * cos + v * sin, base + height / 2, hz - u * sin + v * cos, width, height, depth, angle]);
+        plaster.push(tint);
+      }
+      block(0, 0, bottom, w, y - bottom, d, roof);
+      const side = random() < 0.5 ? 1 : -1;
+      const main = (random() < (upperHill ? 0.75 : 0.32) ? 7 : 3.6) + random();
+      const front = d * 0.33, wing = w * 0.32;
+      function room(u: number, v: number, width: number, depth: number, height: number) {
+        block(u, v, y, width, height, depth, color);
+        // Project the eaves only at the exterior. Both roofs stop at
+        // the shared wall even when the wings have different heights.
+        block(u, v + (u === 0 ? -1 : 1) * 0.0625, y + height, width + 0.25, 0.35, depth + 0.125, roof);
+      }
+      room(0, (front - d) / 2, w, front, main);
+      room(side * (w - wing) / 2, front / 2, wing, d - front, 3.4 + random() * 2);
+      const paired = upperHill || random() > 0.6;
+      if (paired) room(-side * (w - wing) / 2, front / 2, wing, d - front, 4.1);
+      // Only close the open length between the wings.
+      block(paired ? 0 : -side * wing / 2, (d - 0.5) / 2, y, w - (paired ? 2 : 1) * wing, 1.6, 0.5, color);
+      for (const sign of [-1, 1]) {
+        block(sign * (w - 0.3) / 2, (front - d) / 2, y + main + 0.35, 0.3, 0.55, front, color);
+        block(sign * w / 4, -d / 2, y + main - 2.4, 1.05, 1.3, 0.12, openings);
+        block(side * (w - wing) / 2 + sign, d / 2, y + 1.7, 0.75, 1.05, 0.12, openings);
+      }
+      block(0, -d / 2 + front + 0.08, y, 1.25, 2.5, 0.16, openings);
+      block(0, -d / 2 + front - 0.2, y + main + 0.35, w - 0.6, 0.55, 0.4, color);
+      houseCount++;
+    }
   }
-  instances(housing, boxGeometry, '#c6b999', bodies);
-  instances(housing, boxGeometry, '#a79672', roofs);
+  const dwellings = instances(housing, boxGeometry, '#ffffff', houses);
+  plaster.forEach((tint, i) => dwellings.setColorAt(i, tint));
 
   // ---- Olive groves on the eastern slopes ----------------------------------
   const trunks: number[][] = [], leaves: number[][] = [];
   const groveTrunks: number[][] = [], groveLeaves: number[][] = [];
   const grove = site('gethsemane');
   const vegetation = new THREE.Group(); root.add(vegetation);
-  for (let i = 0; i < 260; i++) {
-    const x = 360 + random() * 900, z = -600 + random() * 1400;
-    if (random() > 0.82) continue;
-    const y = cityGround(x, z);
-    const isGrove = Math.hypot(x - 413, z + 145) < 95;
-    (isGrove ? groveTrunks : trunks).push([x, y + 3, z, 1.1, 6, 1.1]);
-    (isGrove ? groveLeaves : leaves).push([x, y + 8, z, 7 + random() * 3, 5, 7]);
+  // Small clusters along the slopes, with open ground above the Kidron.
+  for (let i = 0; i < 100; i++) {
+    const east = i < 65;
+    const cx = east ? 420 + random() * 890 : -1060 + random() * 510;
+    const cz = east ? -660 + random() * 1530 : -780 + random() * 1360;
+    for (let j = 0; j < 16; j++) {
+      const x = cx + (random() - 0.5) * 155, z = cz + (random() - 0.5) * 125;
+      if ((!east && x > -910 && z > 20) || Math.hypot(x + 654, z + 83) < 75 || Math.hypot(x + 528, z + 30) < 85) continue;
+      if (Math.hypot(x - 413, z + 145) < 80) continue;
+      const y = cityGround(x, z), size = 3 + random() * 3;
+      trunks.push([x, y + 2, z, 0.6, 5, 0.6]);
+      leaves.push([x, y + size + 1, z, size, size * 0.9, size * 1.2, random() * Math.PI]);
+      leaves.push([x + size * 0.65, y + size, z, size * 0.7, size * 0.6, size * 0.9]);
+    }
   }
   for (let i = 0; i < 18; i++) {
     const x = 413 + (random() - 0.5) * 110, z = -145 + (random() - 0.5) * 115;
@@ -825,7 +1166,24 @@ export function buildJerusalemScene() {
   let columnCount = 0;
   for (const [parent, shafts] of columnsBy) { instances(parent, columnGeometry, stone, shafts); columnCount += shafts.length; }
 
-  return { root, housing, walls, roads, landmarks, houseCount: bodies.length, columnCount };
+  // Combine repeated masonry within each parent, preserving selectable
+  // groups, named architectural parts and independent layer visibility.
+  const parents = new Set<THREE.Object3D>();
+  root.traverse(o => { if (o.children.length >= 4) parents.add(o); });
+  for (const parent of parents) {
+    const blocks = parent.children.filter((m): m is THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial> =>
+      m instanceof THREE.Mesh && !m.name && !(m instanceof THREE.InstancedMesh) && m.geometry === boxGeometry && !m.children.length);
+    if (blocks.length < 4) continue;
+    const batch = new THREE.InstancedMesh(boxGeometry, mat('#ffffff'), blocks.length);
+    blocks.forEach((block, i) => {
+      block.updateMatrix();
+      batch.setMatrixAt(i, block.matrix);
+      batch.setColorAt(i, block.material.color);
+    });
+    parent.remove(...blocks);
+    parent.add(batch);
+  }
+  return { root, housing, walls, roads, landmarks, houseCount, columnCount };
 }
 
 /** Shared geometries and materials are disposed once, including instanced buffers. */
@@ -839,5 +1197,11 @@ export function disposeJerusalem(root: THREE.Object3D) {
       if (obj instanceof THREE.InstancedMesh) obj.dispose();
     }
   });
-  geometries.forEach((g) => g.dispose()); materials.forEach((m) => m.dispose());
+  const textures = new Set<THREE.Texture>();
+  for (const material of materials) {
+    if (material instanceof THREE.MeshStandardMaterial && material.map) textures.add(material.map);
+    material.dispose();
+  }
+  textures.forEach(t => t.dispose());
+  geometries.forEach(g => g.dispose());
 }
